@@ -1,0 +1,1518 @@
+# Story Technical Specification Workflow - SpecOps v2
+# Create detailed technical specification for story implementation
+
+@specops/workflow
+version: 1.0.0
+id: story-tech-spec
+name: Story Technical Specification
+category: planning
+priority: HIGH
+status: stable
+
+@description
+Create a detailed technical specification for a user story, documenting exact implementation
+approach, data structures, API contracts, database schema, and step-by-step implementation plan.
+
+This workflow bridges the gap between "what to build" (context) and "how to build it" (implementation).
+It produces a technical blueprint that developers can follow to implement the story correctly.
+
+Running this workflow BEFORE /dev-story:
+- Defines exact data structures (Go structs, database schema)
+- Documents API contracts (request/response formats)
+- Provides step-by-step implementation approach
+- Reduces implementation mistakes and rework
+- Enables accurate time estimation
+
+Output: stories/epic-XXX/story-XXX-TECH-SPEC.md
+
+@trigger
+event: after_story_context
+command: /story-tech-spec
+manual: true
+
+@inputs
+
+required:
+  - story_id: ID of the story (e.g., "001")
+  - stories/epic-XXX/story-XXX-[name].md: Story document
+  - stories/epic-XXX/story-XXX-CONTEXT.md: Story context document (recommended)
+
+optional:
+  - architecture.md: Architecture documentation
+  - existing codebase for reference
+
+context:
+  - user_level: beginner|intermediate|expert
+  - tech_stack: go+fiber+svelte (default for SpecOps)
+
+@outputs
+
+primary:
+  - stories/epic-XXX/story-XXX-TECH-SPEC.md: Technical specification document
+
+artifacts:
+  - Step-by-step implementation approach
+  - Data structure definitions (Go structs)
+  - Database schema (SQL)
+  - API contract specifications (request/response JSON)
+  - Frontend component structure
+  - Technical acceptance criteria
+  - Implementation checklist by layer
+  - Risk identification
+  - Estimated implementation time
+
+@expert_integration
+
+experts_available:
+  - guided-mode: Beginner explanations and tech spec guidance
+  - arch-enforcer: Validate Clean Architecture compliance
+  - go-expert: Go struct design, error handling, best practices
+  - svelte-expert: Component design, state management
+  - postgres-expert: Database schema design, indexing, migrations
+
+consultation_triggers:
+  - guided_mode_active: Explain tech spec purpose and process
+  - data_structure_design: Consult go-expert for struct design
+  - database_schema: Consult postgres-expert for schema validation
+  - api_contract: Consult go-expert for request/response design
+  - frontend_component: Consult svelte-expert for component structure
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  description: Detect if user is beginner to activate educational explanations
+  action: |
+    CHECK user experience level
+    IF first time using story-tech-spec → SET guided_mode = true
+    IF user explicitly requests guidance → SET guided_mode = true
+
+    OUTPUT guided mode status
+  outputs:
+    - guided_mode_active: boolean
+  error_handling: Default to guided_mode = true if uncertain
+
+step_1_validate_inputs:
+  name: Validate Story and Context Exist
+  description: Ensure story and context documents are available
+  action: |
+    ASK: "Enter story ID (e.g., 001):"
+    READ story_id
+
+    # Find story file
+    SEARCH in stories/ for pattern: story-{story_id}-*.md
+    IF NOT found → ERROR "Story {story_id} not found"
+
+    READ story document
+    EXTRACT:
+      - story_title
+      - user_story
+      - acceptance_criteria
+      - epic_id
+      - story_points
+
+    # Find context file (recommended but not required)
+    SEARCH for: story-{story_id}-CONTEXT.md
+    IF found:
+      READ context document
+      SET has_context = true
+      EXTRACT:
+        - affected_layers
+        - files_to_create
+        - data_flow
+        - security_considerations
+      DISPLAY: "✅ Found context document (will use for reference)"
+    ELSE:
+      WARN: "No context document found. Recommended to run /story-context first."
+      ASK: "Continue without context? (yes/no)"
+      READ continue
+      IF continue != yes → EXIT with message "Run /story-context first!"
+      SET has_context = false
+
+    DISPLAY:
+    "✅ Story: {story_title}
+     Epic: {epic_id}
+     Points: {story_points}
+     Context: {has_context ? 'Available' : 'Not found'}"
+  outputs:
+    - story_id: string
+    - story_document: object
+    - context_document: object (optional)
+    - has_context: boolean
+  error_handling: Allow proceeding without context with warning
+
+step_2_explain_tech_spec:
+  name: Explain Technical Specification Concept (If Guided Mode)
+  description: Educational section for beginners
+  condition: guided_mode_active == true
+  action: |
+    CONSULT guided-mode agent with topic "Technical Specification"
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    📚 TECHNICAL SPECIFICATION
+    ═══════════════════════════════════════════════════════════
+
+    **What is a Tech Spec?**
+    A detailed technical document that answers \"HOW to build it\":
+    • Exact data structures (Go structs with types)
+    • Database schema (SQL CREATE TABLE statements)
+    • API contracts (request/response JSON examples)
+    • Step-by-step implementation approach
+    • Error handling strategy
+
+    **Context vs Tech Spec:**
+    • Context = \"What to build and where\" (which layers, which files)
+    • Tech Spec = \"How to build it\" (exact code structure, data types)
+
+    **Example:**
+    Context says: \"Create User entity in domain layer\"
+    Tech Spec says:
+    ```go
+    type User struct {
+        ID        uuid.UUID `json:\"id\"`
+        Email     string    `json:\"email\" validate:\"required,email\"`
+        Password  string    `json:\"-\"`  // Never expose in JSON
+        CreatedAt time.Time `json:\"created_at\"`
+    }
+    ```
+
+    **Why create a Tech Spec?**
+    ✅ Prevents mistakes (clear data types, validation rules)
+    ✅ Reduces rework (design reviewed before coding)
+    ✅ Faster implementation (no \"what type should this be?\")
+    ✅ Better estimates (see full scope before starting)
+
+    **Time saved:** 1-2 hours per story (less debugging, less rework)
+
+    ═══════════════════════════════════════════════════════════
+    "
+
+    ASK: "Ready to create tech spec? (yes/no)"
+    READ ready
+    IF ready != yes → EXIT
+  outputs:
+    - user_ready: boolean
+
+step_3_design_data_structures:
+  name: Design Data Structures
+  description: Define Go structs for entities and DTOs
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "Designing data structures for each layer:
+       • Domain: Core entities (User, Expense, etc.)
+       • Application: DTOs for input/output
+       • Infrastructure: Database models (if different)
+       • Presentation: Request/response structs"
+
+    SET data_structures = {
+      domain: [],
+      application: [],
+      presentation: []
+    }
+
+    # Analyze story to identify entities
+    ANALYZE user_story and acceptance_criteria:
+      IDENTIFY entities mentioned (User, Expense, Report, etc.)
+      IDENTIFY data fields needed
+
+    FOR each entity:
+      # DOMAIN ENTITY DESIGN
+      CONSULT go-expert with:
+        - entity_name
+        - story requirements
+        - REQUEST: Design domain entity struct
+
+      GENERATE domain entity:
+      ```go
+      // Example for User entity
+      package domain
+
+      import (
+          "time"
+          "github.com/google/uuid"
+      )
+
+      type User struct {
+          ID        uuid.UUID `json:"id"`
+          Email     string    `json:"email"`
+          Password  string    `json:"-"`  // Never serialize
+          Name      string    `json:"name"`
+          CreatedAt time.Time `json:"created_at"`
+          UpdatedAt time.Time `json:"updated_at"`
+      }
+
+      // NewUser creates a new user with validation
+      func NewUser(email, password, name string) (*User, error) {
+          if err := validateEmail(email); err != nil {
+              return nil, ErrInvalidEmail
+          }
+
+          hashedPassword, err := hashPassword(password)
+          if err != nil {
+              return nil, err
+          }
+
+          return &User{
+              ID:        uuid.New(),
+              Email:     email,
+              Password:  hashedPassword,
+              Name:      name,
+              CreatedAt: time.Now(),
+              UpdatedAt: time.Now(),
+          }, nil
+      }
+
+      // Validate checks business rules
+      func (u *User) Validate() error {
+          if u.Email == "" {
+              return ErrInvalidEmail
+          }
+          if u.Password == "" {
+              return ErrInvalidPassword
+          }
+          return nil
+      }
+
+      // HashPassword hashes password with bcrypt
+      func (u *User) HashPassword() error {
+          hashed, err := bcrypt.GenerateFromPassword([]byte(u.Password), 12)
+          if err != nil {
+              return err
+          }
+          u.Password = string(hashed)
+          return nil
+      }
+      ```
+
+      ADD to data_structures.domain
+
+      # APPLICATION DTO DESIGN
+      CONSULT go-expert with:
+        - entity
+        - API requirements
+        - REQUEST: Design request and response DTOs
+
+      GENERATE DTOs:
+      ```go
+      // Application Layer DTOs
+      package dto
+
+      // RegisterUserRequest is the input DTO
+      type RegisterUserRequest struct {
+          Email    string `json:"email" validate:"required,email"`
+          Password string `json:"password" validate:"required,min=8"`
+          Name     string `json:"name" validate:"required,min=2"`
+      }
+
+      // UserResponse is the output DTO (hides sensitive data)
+      type UserResponse struct {
+          ID        string `json:"id"`
+          Email     string `json:"email"`
+          Name      string `json:"name"`
+          CreatedAt string `json:"created_at"`
+      }
+
+      // ToUserResponse converts domain.User to UserResponse
+      func ToUserResponse(user *domain.User) UserResponse {
+          return UserResponse{
+              ID:        user.ID.String(),
+              Email:     user.Email,
+              Name:      user.Name,
+              CreatedAt: user.CreatedAt.Format(time.RFC3339),
+          }
+      }
+      ```
+
+      ADD to data_structures.application
+
+    # PRESENTATION REQUEST/RESPONSE DESIGN
+    GENERATE presentation models:
+    ```go
+    // Presentation Layer - HTTP Models
+    package handlers
+
+    // RegisterRequest is the HTTP request body
+    type RegisterRequest struct {
+        Email    string `json:"email"`
+        Password string `json:"password"`
+        Name     string `json:"name"`
+    }
+
+    // RegisterResponse is the HTTP response body
+    type RegisterResponse struct {
+        Success bool          `json:"success"`
+        Data    dto.UserResponse `json:"data,omitempty"`
+        Error   string        `json:"error,omitempty"`
+    }
+    ```
+
+    ADD to data_structures.presentation
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    DATA STRUCTURES DESIGNED
+    ═══════════════════════════════════════════════════════════
+
+    📦 DOMAIN ENTITIES ({data_structures.domain.length})
+    "
+    FOR each entity in data_structures.domain:
+      DISPLAY: "• {entity.name} ({entity.fields.length} fields)"
+
+    DISPLAY:
+    "
+    🔄 APPLICATION DTOs ({data_structures.application.length})
+    "
+    FOR each dto in data_structures.application:
+      DISPLAY: "• {dto.name}"
+
+    DISPLAY:
+    "
+    🌐 PRESENTATION MODELS ({data_structures.presentation.length})
+    "
+    FOR each model in data_structures.presentation:
+      DISPLAY: "• {model.name}"
+  outputs:
+    - data_structures: object with all struct definitions
+  error_handling: Consult go-expert if design unclear
+
+step_4_design_database_schema:
+  name: Design Database Schema
+  description: Create SQL schema and migration
+  action: |
+    IF guided_mode_active:
+      DISPLAY: "Designing PostgreSQL schema for entities..."
+
+    # Identify entities that need database tables
+    FOR each domain_entity:
+      CONSULT postgres-expert with:
+        - entity structure
+        - fields and types
+        - REQUEST: Design PostgreSQL table schema
+
+      GENERATE migration SQL:
+      ```sql
+      -- Migration: Create users table
+      -- Version: {timestamp}
+
+      CREATE TABLE IF NOT EXISTS users (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          email VARCHAR(255) UNIQUE NOT NULL,
+          password VARCHAR(255) NOT NULL,
+          name VARCHAR(255) NOT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      -- Indexes for performance
+      CREATE INDEX idx_users_email ON users(email);
+      CREATE INDEX idx_users_created_at ON users(created_at);
+
+      -- Constraints
+      ALTER TABLE users
+          ADD CONSTRAINT check_email_format
+          CHECK (email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$');
+
+      -- Trigger for updated_at
+      CREATE OR REPLACE FUNCTION update_updated_at_column()
+      RETURNS TRIGGER AS $$
+      BEGIN
+          NEW.updated_at = CURRENT_TIMESTAMP;
+          RETURN NEW;
+      END;
+      $$ language 'plpgsql';
+
+      CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
+          FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+      ```
+
+      CONSULT postgres-expert for:
+        - Index recommendations
+        - Constraint validation
+        - Performance optimization
+
+      ADD to database_schema
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    DATABASE SCHEMA DESIGNED
+    ═══════════════════════════════════════════════════════════
+
+    Tables: {database_schema.tables.length}
+    Indexes: {database_schema.indexes.length}
+    Constraints: {database_schema.constraints.length}
+    "
+  outputs:
+    - database_schema: SQL migration content
+  error_handling: Provide basic schema if expert consultation fails
+
+step_5_define_api_contracts:
+  name: Define API Contracts
+  description: Document exact request/response formats for each endpoint
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "API contracts define exact HTTP interface:
+       • Method (GET/POST/PUT/DELETE)
+       • Path (/api/auth/register)
+       • Request body (JSON)
+       • Response body (JSON)
+       • Status codes (200/201/400/401/500)"
+
+    # Identify endpoints from acceptance criteria
+    ANALYZE acceptance_criteria:
+      IDENTIFY user actions that require API calls
+
+    FOR each endpoint:
+      CONSULT go-expert with:
+        - endpoint purpose
+        - data requirements
+        - REQUEST: Design API contract
+
+      GENERATE API contract:
+      ```markdown
+      ### POST /api/auth/register
+
+      Register a new user account.
+
+      **Request Headers:**
+      ```
+      Content-Type: application/json
+      ```
+
+      **Request Body:**
+      ```json
+      {
+          "email": "user@example.com",
+          "password": "SecurePassword123!",
+          "name": "John Doe"
+      }
+      ```
+
+      **Success Response (201 Created):**
+      ```json
+      {
+          "success": true,
+          "data": {
+              "id": "550e8400-e29b-41d4-a716-446655440000",
+              "email": "user@example.com",
+              "name": "John Doe",
+              "created_at": "2025-11-18T10:30:00Z"
+          }
+      }
+      ```
+
+      **Error Responses:**
+
+      **400 Bad Request** (validation error):
+      ```json
+      {
+          "success": false,
+          "error": "Invalid email format"
+      }
+      ```
+
+      **409 Conflict** (duplicate email):
+      ```json
+      {
+          "success": false,
+          "error": "Email already registered"
+      }
+      ```
+
+      **500 Internal Server Error**:
+      ```json
+      {
+          "success": false,
+          "error": "Internal server error"
+      }
+      ```
+
+      **Validation Rules:**
+      - Email: Valid email format, unique
+      - Password: Minimum 8 characters, must contain letter+number
+      - Name: Minimum 2 characters
+
+      **Rate Limiting:** 5 requests/minute per IP
+
+      **Security:** No authentication required (public endpoint)
+      ```
+
+      ADD to api_contracts
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    API CONTRACTS DEFINED
+    ═══════════════════════════════════════════════════════════
+
+    Endpoints: {api_contracts.length}
+    "
+    FOR each endpoint in api_contracts:
+      DISPLAY: "• {endpoint.method} {endpoint.path}"
+  outputs:
+    - api_contracts: array of endpoint specifications
+  error_handling: Provide standard REST patterns if unclear
+
+step_6_design_implementation_approach:
+  name: Design Step-by-Step Implementation Approach
+  description: Create detailed implementation plan by layer
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "Implementation approach breaks down the story into ordered steps:
+       1. Database (foundation)
+       2. Domain (business logic)
+       3. Infrastructure (data access)
+       4. Application (use cases)
+       5. Presentation (HTTP API)
+       6. Frontend (UI)
+       7. Tests (validation)"
+
+    # Generate step-by-step approach
+    SET implementation_steps = []
+
+    # STEP 1: Database Migration
+    ADD step:
+      number: 1
+      layer: Infrastructure
+      title: "Create Database Migration"
+      description: "Create migration to add users table"
+      tasks:
+        - "Create migrations/{timestamp}_create_users_table.sql"
+        - "Add CREATE TABLE statement"
+        - "Add indexes (email, created_at)"
+        - "Add constraints (email format)"
+        - "Test migration: docker exec db psql -U user -d dbname -f migration.sql"
+      files:
+        - "migrations/001_create_users_table.sql"
+      validation: "Run migration, verify table exists: \\dt users"
+
+    # STEP 2: Domain Layer
+    ADD step:
+      number: 2
+      layer: Domain
+      title: "Define Domain Entity"
+      description: "Create User entity with business rules"
+      tasks:
+        - "Create internal/domain/user.go"
+        - "Define User struct with all fields"
+        - "Implement NewUser() constructor"
+        - "Implement Validate() method"
+        - "Implement HashPassword() method"
+        - "Define domain errors (ErrInvalidEmail, etc.)"
+      files:
+        - "internal/domain/user.go"
+        - "internal/domain/errors.go (update)"
+      validation: "Run unit tests: go test ./internal/domain"
+
+    # STEP 3: Infrastructure Layer
+    ADD step:
+      number: 3
+      layer: Infrastructure
+      title: "Implement Repository"
+      description: "Create PostgreSQL repository for users"
+      tasks:
+        - "Define UserRepository interface in domain"
+        - "Create internal/infrastructure/persistence/user_repository.go"
+        - "Implement Save(user) method"
+        - "Implement FindByEmail(email) method"
+        - "Implement FindByID(id) method"
+        - "Add GORM model tags"
+      files:
+        - "internal/domain/user_repository.go (interface)"
+        - "internal/infrastructure/persistence/user_repository.go"
+      validation: "Run integration tests with real DB"
+
+    # STEP 4: Application Layer
+    ADD step:
+      number: 4
+      layer: Application
+      title: "Implement Use Case"
+      description: "Create RegisterUser use case"
+      tasks:
+        - "Create internal/application/register_user.go"
+        - "Define RegisterUserUseCase struct with repository dependency"
+        - "Implement Execute(dto.RegisterUserRequest) method"
+        - "Validate input (email format, password strength)"
+        - "Check for duplicate email"
+        - "Create domain entity (NewUser)"
+        - "Save via repository"
+        - "Return UserResponse DTO"
+        - "Handle errors (validation, duplicate, database)"
+      files:
+        - "internal/application/register_user.go"
+        - "internal/application/dto/user_dto.go"
+      validation: "Run unit tests with mock repository"
+
+    # STEP 5: Presentation Layer (Backend)
+    ADD step:
+      number: 5
+      layer: Presentation
+      title: "Create HTTP Handler"
+      description: "Create API endpoint for registration"
+      tasks:
+        - "Create internal/presentation/handlers/auth_handler.go"
+        - "Define AuthHandler struct with use case dependency"
+        - "Implement Register(c *fiber.Ctx) method"
+        - "Parse request body (RegisterRequest)"
+        - "Call use case"
+        - "Return JSON response (201 Created or error)"
+        - "Add error handling (400/409/500)"
+        - "Add input validation middleware"
+      files:
+        - "internal/presentation/handlers/auth_handler.go"
+      validation: "Test with curl or Postman"
+
+    # STEP 6: Add Route
+    ADD step:
+      number: 6
+      layer: Presentation
+      title: "Register Route"
+      description: "Add route to Fiber router"
+      tasks:
+        - "Open internal/presentation/routes/routes.go"
+        - "Add POST /api/auth/register → authHandler.Register"
+        - "Add route to auth group"
+        - "Ensure no authentication middleware (public)"
+      files:
+        - "internal/presentation/routes/routes.go"
+      validation: "Check Swagger UI, test endpoint"
+
+    # STEP 7: Frontend (Page)
+    ADD step:
+      number: 7
+      layer: Presentation
+      title: "Create Registration Page"
+      description: "Create Svelte registration page"
+      tasks:
+        - "Create frontend/src/routes/register/+page.svelte"
+        - "Add form with email, password, name inputs"
+        - "Add client-side validation"
+        - "Add submit handler"
+        - "Call API via fetch"
+        - "Handle success (redirect to /login)"
+        - "Handle errors (display error message)"
+      files:
+        - "frontend/src/routes/register/+page.svelte"
+      validation: "Test in browser"
+
+    # STEP 8: Frontend (Component)
+    CONSULT svelte-expert for component structure
+
+    ADD step:
+      number: 8
+      layer: Presentation
+      title: "Create Registration Form Component"
+      description: "Reusable registration form component"
+      tasks:
+        - "Create frontend/src/lib/components/RegisterForm.svelte"
+        - "Add form fields (email, password, name)"
+        - "Add validation (using Svelte 5 runes)"
+        - "Add loading state"
+        - "Add error display"
+        - "Emit events (on:success, on:error)"
+      files:
+        - "frontend/src/lib/components/RegisterForm.svelte"
+      validation: "Test component in Storybook or page"
+
+    # STEP 9: Tests
+    ADD step:
+      number: 9
+      layer: All
+      title: "Write Tests"
+      description: "Comprehensive test coverage"
+      tasks:
+        - "Unit tests: domain/user_test.go (validation, password hashing)"
+        - "Unit tests: application/register_user_test.go (use case logic)"
+        - "Integration tests: handlers/auth_handler_integration_test.go"
+        - "Integration tests: persistence/user_repository_integration_test.go"
+        - "E2E tests: frontend/tests/e2e/registration.spec.ts (Playwright)"
+      files:
+        - "internal/domain/user_test.go"
+        - "internal/application/register_user_test.go"
+        - "internal/presentation/handlers/auth_handler_integration_test.go"
+        - "frontend/tests/e2e/registration.spec.ts"
+      validation: "All tests pass, coverage >80%"
+
+    CONSULT arch-enforcer to validate implementation order
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    IMPLEMENTATION APPROACH (9 STEPS)
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each step in implementation_steps:
+      DISPLAY:
+      "
+      Step {step.number}: {step.title} ({step.layer})
+      {step.description}
+      Tasks: {step.tasks.length}
+      Files: {step.files.length}
+      "
+  outputs:
+    - implementation_steps: array of detailed steps
+  error_handling: Provide generic implementation flow if story complex
+
+step_7_define_technical_acceptance_criteria:
+  name: Define Technical Acceptance Criteria
+  description: Add technical criteria beyond user acceptance criteria
+  action: |
+    SET technical_criteria = []
+
+    # Code quality criteria
+    ADD criteria:
+      - "Code follows Clean Architecture (no layer violations)"
+      - "All functions have error handling"
+      - "All public functions have comments"
+      - "Code passes golangci-lint with no errors"
+      - "Code passes TypeScript type check with no errors"
+
+    # Testing criteria
+    ADD criteria:
+      - "Unit test coverage >80%"
+      - "All acceptance criteria have E2E tests"
+      - "Integration tests pass with real database"
+      - "No test failures in CI pipeline"
+
+    # Security criteria (if security-sensitive)
+    IF security_sensitive:
+      ADD criteria:
+        - "Passwords hashed with bcrypt (cost 12+)"
+        - "Input validation on all endpoints"
+        - "SQL injection prevention (parameterized queries)"
+        - "XSS prevention (sanitized outputs)"
+        - "Rate limiting implemented (5 req/min)"
+
+    # Performance criteria
+    ADD criteria:
+      - "API response time <500ms (p95)"
+      - "Database queries optimized (use indexes)"
+      - "No N+1 query problems"
+
+    # Documentation criteria
+    ADD criteria:
+      - "Swagger API documentation updated"
+      - "README updated with new endpoints"
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    TECHNICAL ACCEPTANCE CRITERIA
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each criterion in technical_criteria:
+      DISPLAY: "• {criterion}"
+  outputs:
+    - technical_acceptance_criteria: array
+  error_handling: Use standard criteria if story-specific unclear
+
+step_8_estimate_implementation_time:
+  name: Estimate Implementation Time
+  description: Provide realistic time estimate by layer
+  action: |
+    # Estimate time for each implementation step
+    SET time_estimates = {}
+
+    FOR each step in implementation_steps:
+      ESTIMATE time based on:
+        - Complexity (simple/medium/complex)
+        - Number of files to create/modify
+        - Testing requirements
+        - Team experience level
+
+      TYPICAL ESTIMATES:
+        - Database migration: 15-30 min
+        - Domain entity: 30-60 min
+        - Repository: 30-45 min
+        - Use case: 45-90 min
+        - HTTP handler: 30-45 min
+        - Frontend page: 60-90 min
+        - Frontend component: 30-60 min
+        - Tests (all types): 60-120 min
+
+    CALCULATE:
+      total_dev_time = sum(step.estimate)
+      total_test_time = estimate for all tests
+      buffer = total_dev_time × 0.2 (20% buffer)
+      total_time = total_dev_time + total_test_time + buffer
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    IMPLEMENTATION TIME ESTIMATE
+    ═══════════════════════════════════════════════════════════
+
+    Development: {total_dev_time} hours
+    Testing: {total_test_time} hours
+    Buffer (20%): {buffer} hours
+
+    Total Estimated: {total_time} hours
+    Story Points: {story_points}
+
+    Breakdown by Layer:
+    • Database: {db_time}h
+    • Domain: {domain_time}h
+    • Infrastructure: {infra_time}h
+    • Application: {app_time}h
+    • Presentation (Backend): {backend_presentation_time}h
+    • Presentation (Frontend): {frontend_time}h
+    • Tests: {test_time}h
+
+    ═══════════════════════════════════════════════════════════
+    "
+  outputs:
+    - time_estimates: object with breakdown
+    - total_estimated_hours: number
+  error_handling: Use story points as fallback
+
+step_9_create_tech_spec_document:
+  name: Create Technical Specification Document
+  description: Generate comprehensive tech spec markdown
+  action: |
+    SET tech_spec_filename = "stories/epic-{epic_id}/story-{story_id}-TECH-SPEC.md"
+
+    GENERATE tech spec document:
+
+    ```markdown
+    # Technical Specification: {story_title}
+
+    **Story:** story-{story_id}-{story_name}.md
+    **Context:** story-{story_id}-CONTEXT.md (if exists)
+    **Epic:** epic-{epic_id}
+    **Created:** {current_date}
+    **Story Points:** {story_points}
+    **Estimated Time:** {total_estimated_hours} hours
+
+    ---
+
+    ## 📋 Story Summary
+
+    {user_story}
+
+    ---
+
+    ## 🏗️ Implementation Approach
+
+    This section provides step-by-step implementation order:
+
+    {FOR each step in implementation_steps:
+
+    ### Step {step.number}: {step.title} ({step.layer} Layer)
+
+    {step.description}
+
+    **Tasks:**
+    {FOR each task in step.tasks:
+    - {task}
+    }
+
+    **Files:**
+    {FOR each file in step.files:
+    - `{file}`
+    }
+
+    **Validation:** {step.validation}
+
+    **Estimated Time:** {step.estimate}
+
+    ---
+    }
+
+    ---
+
+    ## 📦 Data Structures
+
+    {FOR each layer in [domain, application, presentation]:
+
+    ### {layer.toUpperCase()} Layer
+
+    {FOR each struct in data_structures[layer]:
+
+    #### {struct.name}
+
+    ```go
+    {struct.code}
+    ```
+
+    **Purpose:** {struct.purpose}
+
+    **Fields:**
+    {FOR each field in struct.fields:
+    - `{field.name}` ({field.type}): {field.description}
+    }
+
+    }
+    }
+
+    ---
+
+    ## 🗄️ Database Schema
+
+    ### Migration: {migration_name}
+
+    ```sql
+    {database_schema.sql}
+    ```
+
+    **Tables:** {database_schema.tables.length}
+    **Indexes:** {database_schema.indexes.length}
+    **Constraints:** {database_schema.constraints.length}
+
+    **Index Strategy:**
+    {FOR each index in database_schema.indexes:
+    - `{index.name}` on `{index.column}`: {index.reason}
+    }
+
+    ---
+
+    ## 🌐 API Contracts
+
+    {FOR each endpoint in api_contracts:
+
+    ### {endpoint.method} {endpoint.path}
+
+    {endpoint.description}
+
+    **Request Headers:**
+    ```
+    {endpoint.request_headers}
+    ```
+
+    {IF endpoint.request_body:
+    **Request Body:**
+    ```json
+    {endpoint.request_body}
+    ```
+    }
+
+    **Success Response ({endpoint.success_status}):**
+    ```json
+    {endpoint.success_response}
+    ```
+
+    **Error Responses:**
+
+    {FOR each error in endpoint.error_responses:
+    **{error.status} {error.status_text}:**
+    ```json
+    {error.body}
+    ```
+    }
+
+    **Validation Rules:**
+    {FOR each rule in endpoint.validation_rules:
+    - {rule}
+    }
+
+    {IF endpoint.rate_limit:
+    **Rate Limiting:** {endpoint.rate_limit}
+    }
+
+    **Security:** {endpoint.security}
+
+    ---
+    }
+
+    ---
+
+    ## 🎨 Frontend Components
+
+    {IF frontend_components.length > 0:
+
+    {FOR each component in frontend_components:
+
+    ### {component.name}
+
+    **File:** `{component.path}`
+
+    **Purpose:** {component.purpose}
+
+    **Props:**
+    {FOR each prop in component.props:
+    - `{prop.name}` ({prop.type}): {prop.description}
+    }
+
+    **Events:**
+    {FOR each event in component.events:
+    - `on:{event.name}`: {event.description}
+    }
+
+    **State (Svelte 5 Runes):**
+    ```svelte
+    {component.state_example}
+    ```
+
+    }
+    }
+
+    ---
+
+    ## ✅ Technical Acceptance Criteria
+
+    {FOR each criterion in technical_acceptance_criteria:
+    - [ ] {criterion}
+    }
+
+    ---
+
+    ## 🧪 Testing Strategy
+
+    ### Unit Tests
+
+    **Files:**
+    {FOR each test_file in unit_test_files:
+    - `{test_file.path}`
+    }
+
+    **Test Cases:**
+    {FOR each test_case in unit_test_cases:
+    - {test_case}
+    }
+
+    **Target Coverage:** >80%
+
+    ### Integration Tests
+
+    **Files:**
+    {FOR each test_file in integration_test_files:
+    - `{test_file.path}`
+    }
+
+    **Test Cases:**
+    {FOR each test_case in integration_test_cases:
+    - {test_case}
+    }
+
+    **Database:** Uses test database (PostgreSQL container)
+
+    ### E2E Tests
+
+    **Files:**
+    {FOR each test_file in e2e_test_files:
+    - `{test_file.path}`
+    }
+
+    **Test Scenarios:**
+    {FOR each scenario in e2e_scenarios:
+    - {scenario}
+    }
+
+    **Tool:** Playwright
+
+    ---
+
+    ## 🔒 Security Considerations
+
+    {IF security_considerations.length > 0:
+    {FOR each security in security_considerations:
+
+    ### {security.severity}: {security.concern}
+
+    **Requirement:** {security.requirement}
+
+    **Implementation:**
+    {security.implementation_notes}
+
+    }
+
+    {IF has_critical_security:
+    **⚠️  SECURITY AUDIT REQUIRED**
+
+    This story is security-sensitive. After implementation:
+    1. Run `/security-audit`
+    2. Have security expert review
+    3. Test authentication/authorization thoroughly
+    }
+    }
+    {ELSE:
+    No critical security considerations identified.
+    }
+
+    ---
+
+    ## ⚠️  Risks and Mitigation
+
+    {FOR each risk in identified_risks:
+
+    ### {risk.severity}: {risk.description}
+
+    **Impact:** {risk.impact}
+
+    **Mitigation:** {risk.mitigation}
+
+    }
+
+    ---
+
+    ## 📊 Implementation Checklist
+
+    Use this checklist during implementation:
+
+    ### Backend
+
+    #### Database
+    - [ ] Create migration file
+    - [ ] Add CREATE TABLE statement
+    - [ ] Add indexes
+    - [ ] Add constraints
+    - [ ] Test migration
+
+    #### Domain Layer
+    - [ ] Create entity struct
+    - [ ] Implement NewEntity() constructor
+    - [ ] Implement Validate() method
+    - [ ] Implement business logic methods
+    - [ ] Write unit tests
+
+    #### Infrastructure Layer
+    - [ ] Define repository interface (in domain)
+    - [ ] Implement repository (in infrastructure)
+    - [ ] Implement CRUD methods
+    - [ ] Write integration tests
+
+    #### Application Layer
+    - [ ] Create use case struct
+    - [ ] Implement Execute() method
+    - [ ] Add error handling
+    - [ ] Write unit tests (with mocks)
+
+    #### Presentation Layer
+    - [ ] Create handler struct
+    - [ ] Implement HTTP handler method
+    - [ ] Add request validation
+    - [ ] Add error responses
+    - [ ] Register route
+    - [ ] Update Swagger docs
+    - [ ] Write integration tests
+
+    ### Frontend
+
+    - [ ] Create page component
+    - [ ] Create form component
+    - [ ] Add client-side validation
+    - [ ] Implement API calls
+    - [ ] Add loading states
+    - [ ] Add error handling
+    - [ ] Write E2E tests
+
+    ### Quality Assurance
+
+    - [ ] Run `/quality-gate` (lint + type check)
+    - [ ] Run all unit tests (>80% coverage)
+    - [ ] Run all integration tests
+    - [ ] Run `/e2e-verification`
+    {IF security_sensitive:
+    - [ ] Run `/security-audit`
+    }
+    - [ ] Run `/code-review`
+    - [ ] Manual testing in browser
+    - [ ] Check Swagger API docs
+
+    ---
+
+    ## ⏱️  Time Estimate
+
+    **Total Estimated Time:** {total_estimated_hours} hours
+
+    **Breakdown:**
+    - Database: {db_time}h
+    - Domain: {domain_time}h
+    - Infrastructure: {infra_time}h
+    - Application: {app_time}h
+    - Presentation (Backend): {backend_time}h
+    - Presentation (Frontend): {frontend_time}h
+    - Tests: {test_time}h
+    - Buffer (20%): {buffer_time}h
+
+    **Story Points:** {story_points} points
+
+    **Recommended Approach:**
+    - Day 1: Steps 1-4 (Database → Infrastructure)
+    - Day 2: Steps 5-6 (Presentation Backend)
+    - Day 3: Steps 7-8 (Frontend)
+    - Day 4: Step 9 (Tests + QA)
+
+    ---
+
+    ## 🚀 Next Steps
+
+    1. **Review This Spec:**
+       - Ensure implementation approach is clear
+       - Validate data structures are correct
+       - Confirm API contracts meet requirements
+
+    2. **Start Implementation:**
+       ```
+       /dev-story
+       ```
+       Use this tech spec as your implementation guide!
+
+    3. **Track Progress:**
+       - Check off items in implementation checklist
+       - Update story document with progress
+       - Ask for help if blocked
+
+    ---
+
+    _Tech spec created: {current_date}_
+    _SpecOps v2 Story Technical Specification Workflow_
+    ```
+
+    WRITE tech spec document to {tech_spec_filename}
+
+    DISPLAY:
+    "✅ Tech spec created: {tech_spec_filename}"
+  outputs:
+    - tech_spec_document_path: string
+  error_handling: Ensure directory exists before writing
+
+step_10_generate_summary:
+  name: Generate Technical Specification Summary
+  description: Display summary with next steps
+  action: |
+    DISPLAY:
+    "
+    ════════════════════════════════════════════════════════════
+    ✅ TECHNICAL SPECIFICATION COMPLETE!
+    ════════════════════════════════════════════════════════════
+
+    📋 Story: {story_id} - {story_title}
+    📄 Tech Spec: {tech_spec_filename}
+    ⏱️  Estimated Time: {total_estimated_hours} hours
+
+    ─────────────────────────────────────────────────────────────
+    IMPLEMENTATION PLAN ({implementation_steps.length} STEPS)
+    ─────────────────────────────────────────────────────────────
+    "
+    FOR each step in implementation_steps.slice(0, 5):
+      DISPLAY: "Step {step.number}: {step.title} ({step.estimate})"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    DATA STRUCTURES
+    ─────────────────────────────────────────────────────────────
+    • Domain Entities: {data_structures.domain.length}
+    • Application DTOs: {data_structures.application.length}
+    • Presentation Models: {data_structures.presentation.length}
+
+    ─────────────────────────────────────────────────────────────
+    API ENDPOINTS
+    ─────────────────────────────────────────────────────────────
+    "
+    FOR each endpoint in api_contracts:
+      DISPLAY: "• {endpoint.method} {endpoint.path}"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    DATABASE
+    ─────────────────────────────────────────────────────────────
+    • Tables: {database_schema.tables.length}
+    • Indexes: {database_schema.indexes.length}
+    • Constraints: {database_schema.constraints.length}
+
+    ─────────────────────────────────────────────────────────────
+    TESTING
+    ─────────────────────────────────────────────────────────────
+    • Unit Tests: {testing_requirements.unit_tests.length}
+    • Integration Tests: {testing_requirements.integration_tests.length}
+    • E2E Tests: {testing_requirements.e2e_tests.length}
+    • Target Coverage: >80%
+
+    ─────────────────────────────────────────────────────────────
+    OUTPUT CREATED
+    ─────────────────────────────────────────────────────────────
+    ✅ {tech_spec_filename}
+
+    ─────────────────────────────────────────────────────────────
+    🚀 NEXT STEPS
+    ─────────────────────────────────────────────────────────────
+
+    1. **Review Tech Spec**
+       - Read the full specification
+       - Validate data structures and API contracts
+       - Ensure you understand implementation approach
+
+    2. **Start Implementation** (READY NOW!)
+       Command: /dev-story
+       For: story-{story_id}
+       Why: Implement the story following the tech spec
+
+       With Context + Tech Spec, implementation is 3x faster! 🚀
+
+    ─────────────────────────────────────────────────────────────
+    💡 WHAT YOU HAVE NOW
+    ─────────────────────────────────────────────────────────────
+    ✅ Story: What to build (user value)
+    ✅ Context: Where to build it (affected files, layers)
+    ✅ Tech Spec: HOW to build it (exact code structure)
+
+    You're ready to code! 🎉
+
+    ════════════════════════════════════════════════════════════
+    "
+
+    IF guided_mode_active:
+      DISPLAY:
+      "
+      ╔════════════════════════════════════════════════════════╗
+      ║  🎓 BEGINNER TIP: You're ready to implement!           ║
+      ╠════════════════════════════════════════════════════════╣
+      ║                                                        ║
+      ║  The tech spec is your blueprint for implementation.   ║
+      ║                                                        ║
+      ║  Key sections to reference during development:         ║
+      ║  • Implementation Approach = Step-by-step order        ║
+      ║  • Data Structures = Exact Go structs to create        ║
+      ║  • Database Schema = SQL to run                        ║
+      ║  • API Contracts = Request/response formats            ║
+      ║  • Implementation Checklist = Track your progress      ║
+      ║                                                        ║
+      ║  When implementing, open the tech spec side-by-side    ║
+      ║  with your code editor. Follow it step by step!        ║
+      ║                                                        ║
+      ║  Next: Run /dev-story to start coding!                 ║
+      ║                                                        ║
+      ╚════════════════════════════════════════════════════════╝
+      "
+  outputs:
+    - summary_displayed: boolean
+
+@success_criteria
+
+tech_spec_complete:
+  - Story and context analyzed
+  - Data structures designed (domain, app, presentation)
+  - Database schema created (SQL migration)
+  - API contracts defined (request/response)
+  - Implementation approach documented (step-by-step)
+  - Technical acceptance criteria defined
+  - Testing strategy documented
+  - Time estimate calculated
+  - Tech spec document created
+
+tech_spec_quality:
+  - Data structures validated by go-expert
+  - Database schema validated by postgres-expert
+  - API contracts follow REST best practices
+  - Implementation steps in correct order (database first)
+  - All code examples are syntactically valid
+  - Security considerations documented
+
+documentation_quality:
+  - Tech spec follows template
+  - All sections complete
+  - Code examples formatted correctly
+  - Implementation checklist actionable
+
+@error_handling
+
+common_errors:
+  - story_not_found:
+      detection: "Story file doesn't exist"
+      resolution: "List available stories, prompt to select valid story"
+
+  - context_missing:
+      detection: "Context document not found"
+      resolution: "WARN user, offer to run /story-context first, or proceed without"
+
+  - expert_consultation_failed:
+      detection: "Expert agent not available or errors"
+      resolution: "Use built-in patterns and templates"
+
+  - complex_data_structure:
+      detection: "Unclear how to design entity"
+      resolution: "Consult go-expert, use similar entities as reference"
+
+validation_errors:
+  - invalid_api_contract:
+      detection: "API contract missing required fields"
+      resolution: "Add standard error responses, validation rules"
+
+  - missing_security:
+      detection: "Security-sensitive but no security requirements"
+      resolution: "Force security review, add mandatory security section"
+
+recovery_strategies:
+  - If data structure design unclear → Provide basic struct, mark for review
+  - If API contract unclear → Use standard REST patterns
+  - If time estimate uncertain → Use story points × 2 hours as fallback
+
+@integration_with_workflows
+
+upstream_workflows:
+  - create-stories:
+      output: stories/epic-XXX/story-XXX-[name].md
+      usage: Source story for tech spec
+
+  - story-context:
+      output: stories/epic-XXX/story-XXX-CONTEXT.md
+      usage: Provides affected layers, files, data flow (highly recommended)
+
+  - sprint-planning:
+      usage: Determines which stories need tech specs
+
+downstream_workflows:
+  - dev-story:
+      trigger: After tech spec complete
+      input: Story + Context + Tech Spec
+      purpose: Implement the story following the technical specification
+
+  - validate-sprint:
+      usage: Validates all stories have tech specs before sprint starts
+
+parallel_workflows:
+  - Can create tech specs for multiple stories in parallel
+  - Recommended: Create tech specs for all sprint stories before dev starts
+
+@quality_standards
+
+tech_spec_quality:
+  - Data structures are complete (all required fields)
+  - Database schema includes indexes and constraints
+  - API contracts specify all response codes (2xx, 4xx, 5xx)
+  - Implementation steps are ordered correctly (dependencies first)
+  - Time estimates are realistic (based on complexity)
+  - Security requirements comprehensive for sensitive stories
+
+code_examples_quality:
+  - Go code examples are syntactically valid
+  - SQL schema follows PostgreSQL standards
+  - JSON examples are valid
+  - Svelte examples use Svelte 5 syntax
+
+expert_validation:
+  - go-expert validates struct design
+  - postgres-expert validates schema
+  - svelte-expert validates component structure
+  - arch-enforcer validates layer compliance
+
+@metadata
+
+workflow_version: 1.0.0
+specops_version: 2.0.0+
+created: 2025-11-18
+author: SpecOps Team
+category: Planning
+dependencies:
+  - create-stories (upstream)
+  - story-context (upstream, recommended)
+  - dev-story (downstream)
+estimated_duration: 30-60 minutes per story
+complexity: medium
+user_level: beginner-friendly (guided mode)
+expert_agents_used:
+  - guided-mode
+  - go-expert
+  - svelte-expert
+  - postgres-expert
+  - arch-enforcer
+
+# End of Story Technical Specification Workflow

@@ -1,0 +1,292 @@
+@specops/documentation
+version: 2.0.0
+id: modules-readme
+name: SpecOps Modules Documentation
+
+# SpecOps v2 - Modules
+
+Los **módulos** extienden las capacidades core de SpecOps v2 con workflows y agentes especializados para diferentes dominios.
+
+---
+
+## 📁 Estructura de Módulos
+
+```
+modules/
+├── core/                  # Módulo Core (workflows y agentes fundamentales)
+│   ├── workflows/
+│   │   ├── product-brief.toon
+│   │   ├── architecture.toon
+│   │   ├── dev-story.toon
+│   │   ├── quality-gate.toon
+│   │   └── code-review.toon
+│   ├── agents/
+│   │   ├── go-expert.toon
+│   │   ├── svelte-expert.toon
+│   │   ├── postgres-expert.toon
+│   │   └── arch-enforcer.toon
+│   └── README.md
+│
+├── creative/              # Módulo Creativo
+│   ├── workflows/
+│   │   ├── brainstorming.toon
+│   │   └── storytelling.toon
+│   ├── agents/
+│   │   ├── brainstorming-coach.toon
+│   │   ├── storyteller.toon
+│   │   └── creative-problem-solver.toon
+│   └── README.md
+│
+└── strategy/              # Módulo Estratégico
+    ├── workflows/
+    │   └── design-thinking.toon
+    ├── agents/
+    │   └── design-thinking-coach.toon
+    └── README.md
+```
+
+---
+
+## 🏛️ Módulo Core
+
+**Propósito:** Workflows y agentes fundamentales para desarrollo de software con SpecOps v2
+
+### Workflows
+
+#### 1. product-brief.toon
+- **Qué hace:** Crear Product Brief completo con visión, requisitos y métricas
+- **Uso:** `/product-brief`
+- **Output:** product-brief.md con features, users, success metrics
+
+#### 2. architecture.toon
+- **Qué hace:** Diseñar arquitectura técnica siguiendo Clean Architecture
+- **Uso:** `/architecture`
+- **Output:** architecture.md con layers, ERD, API specs, tech stack
+
+#### 3. dev-story.toon
+- **Qué hace:** Implementar user story completa (backend + frontend + tests)
+- **Uso:** `/dev-story`
+- **Output:** Código implementado con tests y documentación
+
+#### 4. quality-gate.toon
+- **Qué hace:** Validar calidad del código (tests, architecture, security)
+- **Uso:** `/quality-gate`
+- **Output:** Quality score (0-100), issues, pass/fail
+
+#### 5. code-review.toon
+- **Qué hace:** Code review por expertos antes de merge
+- **Uso:** `/code-review`
+- **Output:** Review comments, approval status
+
+### Agentes
+
+#### 1. go-expert 🐹
+- **Rol:** Backend development expert
+- **Especialidad:** Go 1.25.4, Fiber v3.0.0-beta.3, GORM v1.25.12, Clean Architecture
+- **Stack:** Go, Fiber, GORM, PostgreSQL
+- **Estilo:** Clean code, SOLID principles, performance-focused
+
+#### 2. svelte-expert 🎨
+- **Rol:** Frontend development expert
+- **Especialidad:** Svelte 5 (runes), SvelteKit 2, Tailwind v4
+- **Stack:** Svelte, SvelteKit, Tailwind, TypeScript
+- **Estilo:** Component-driven, responsive design, performance
+
+#### 3. postgres-expert 🐘
+- **Rol:** Database expert
+- **Especialidad:** PostgreSQL, schema design, query optimization
+- **Stack:** PostgreSQL 17.2, GORM migrations
+- **Estilo:** Normalized schemas, indexes, performance tuning
+
+#### 4. arch-enforcer 🛡️
+- **Rol:** Architecture enforcer
+- **Especialidad:** Clean Architecture validation, code review
+- **Domina:** Dependency rule, layer isolation, SOLID
+- **Estilo:** Strict, detailed, quality-focused
+
+---
+
+## 🎨 Módulo Creative
+
+**Propósito:** Workflows y agentes para creatividad, ideación y narrativa
+
+### Workflows
+
+#### 1. brainstorming.toon
+- **Qué hace:** Facilita sesiones de brainstorming con técnicas probadas
+- **Técnicas:** Mind Map, SCAMPER, Six Thinking Hats, Random Word, Reverse Thinking
+- **Uso:** `/brainstorm` o "brainstorm ideas"
+- **Output:** Ideas generadas, categorizadas y priorizadas
+
+#### 2. storytelling.toon
+- **Qué hace:** Crea narrativas compelling con frameworks de storytelling
+- **Frameworks:** Hero's Journey, Story Spine, Problem-Solution-Benefit, Three-Act
+- **Uso:** `/story` o "craft story"
+- **Output:** Story draft estructurado y refinado
+
+### Agentes
+
+#### 1. brainstorming-coach 💡
+- **Rol:** Facilitador experto de sesiones creativas
+- **Especialidad:** Divergent thinking, convergent thinking, creative techniques
+- **Domina:** 6+ técnicas de brainstorming
+- **Estilo:** Energético, non-judgmental, structure-focused
+
+#### 2. storyteller 📖
+- **Rol:** Master storyteller
+- **Especialidad:** Narrative structure, emotional arc
+- **Domina:** 5+ story frameworks
+- **Estilo:** Empathetic, detail-oriented, emotionally intelligent
+
+#### 3. creative-problem-solver 🧩
+- **Rol:** Problem-solving expert
+- **Especialidad:** Creative & systematic approaches
+- **Domina:** 5 Whys, First Principles, TRIZ, Lateral Thinking
+- **Estilo:** Analytical, creative, persistent
+
+---
+
+## 📊 Módulo Strategy
+
+**Propósito:** Workflows y agentes para estrategia, innovación y design thinking
+
+### Workflows
+
+#### 1. design-thinking.toon
+- **Qué hace:** Guía proceso completo de Design Thinking
+- **Fases:** Empathize → Define → Ideate → Prototype → Test
+- **Uso:** `/design-thinking`
+- **Output:** User insights, problem definition, prototype concepts, test results
+
+### Agentes
+
+#### 1. design-thinking-coach 🎨
+- **Rol:** Design Thinking facilitator
+- **Especialidad:** Human-centered design
+- **Domina:** IDEO methodology, design sprints, user research
+- **Estilo:** User-focused, empathetic, iterative, experimental
+
+---
+
+## 🎯 Cuándo Usar Cada Módulo
+
+### Usa Core cuando:
+- Estás desarrollando un producto de software
+- Necesitas crear product brief, arquitectura o implementar features
+- Quieres validar calidad del código
+- Necesitas code review antes de merge
+
+### Usa Creative cuando:
+- Necesitas generar ideas nuevas (brainstorming)
+- Quieres contar una historia compelling (pitch, marketing, presentación)
+- Tienes un desafío creativo que resolver
+
+### Usa Strategy cuando:
+- Estás diseñando un producto centrado en el usuario
+- Necesitas innovar con metodología estructurada
+- Quieres aplicar Design Thinking
+
+---
+
+## 🔗 Integración Entre Módulos
+
+Los módulos se integran perfectamente entre sí:
+
+**Strategy → Creative → Core:**
+```
+/design-thinking (discover user needs)
+    ↓
+/brainstorm (generate solutions)
+    ↓
+/story (craft pitch)
+    ↓
+/product-brief (document product)
+    ↓
+/architecture (design system)
+    ↓
+/dev-story (implement)
+```
+
+**Creative → Core:**
+- Usa `/brainstorm` antes de `/product-brief` para explorar ideas
+- Usa `/story` para crear marketing copy del producto
+
+**Strategy → Core:**
+- Usa `/design-thinking` antes de `/architecture` para diseño UX-first
+- Los insights de usuarios alimentan `/product-brief`
+
+**Core workflows típicos:**
+```
+/product-brief → /architecture → /dev-story → /quality-gate → /code-review
+```
+
+---
+
+## 📦 Instalación de Módulos
+
+Los módulos están incluidos en SpecOps v2. Para habilitarlos:
+
+1. **Copia módulos al proyecto:**
+   ```bash
+   cp -r specops-v2/modules/ .specops/modules/
+   ```
+
+2. **Habilita en config:**
+   ```toon
+   # .specops/config.toon
+   @enabled_modules
+   - core          # Workflows fundamentales
+   - creative      # Opcional: creatividad e ideación
+   - strategy      # Opcional: design thinking
+   ```
+
+3. **Usa workflows:**
+   ```bash
+   # Core workflows
+   /product-brief
+   /architecture
+   /dev-story
+   /quality-gate
+   /code-review
+
+   # Creative workflows (si habilitado)
+   /brainstorm
+   /story
+
+   # Strategy workflows (si habilitado)
+   /design-thinking
+   ```
+
+---
+
+## 🚀 Roadmap de Módulos
+
+### Módulos Futuros Planeados:
+
+**business/** - Workflows de negocio
+- business-model-canvas.toon
+- lean-canvas.toon
+- competitive-analysis.toon
+
+**productivity/** - Productividad personal
+- goal-setting.toon
+- time-management.toon
+- decision-making.toon
+
+**research/** - Research y análisis
+- user-research.toon
+- market-analysis.toon
+- competitive-intelligence.toon
+
+---
+
+## 📚 Más Información
+
+- **Core Module:** Ver `modules/core/README.md`
+- **Creative Module:** Ver `modules/creative/README.md`
+- **Strategy Module:** Ver `modules/strategy/README.md`
+
+---
+
+**Versión:** 2.0.0
+**Última actualización:** 2025-11-18

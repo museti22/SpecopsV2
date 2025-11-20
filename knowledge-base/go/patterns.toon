@@ -1,0 +1,151 @@
+@toon/knowledge-base
+version: 1.0
+language: go
+category: patterns
+expert: go-expert
+last_updated: 2025-11-18
+
+# Go Recommended Patterns
+# Optimized TOON format
+
+@pattern[id=pattern-001, category=clean_architecture]
+name: Repository Pattern
+use_case: Data access abstraction
+when: Accessing database, need mocking, multiple data sources
+code: |
+  // domain/user_repository.go (interface)
+  type UserRepository interface {
+      FindByID(ctx context.Context, id uuid.UUID) (*User, error)
+      Create(ctx context.Context, user *User) error
+  }
+
+  // infrastructure/persistence/user_repository.go
+  type userRepository struct { db *gorm.DB }
+  func NewUserRepository(db *gorm.DB) domain.UserRepository { return &userRepository{db} }
+  func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.User, error) {
+      var user domain.User
+      if err := r.db.WithContext(ctx).First(&user, id).Error; err != nil {
+          if errors.Is(err, gorm.ErrRecordNotFound) { return nil, domain.ErrUserNotFound }
+          return nil, fmt.Errorf("finding user: %w", err)
+      }
+      return &user, nil
+  }
+benefits: Testable, swappable, domain-independent
+
+@pattern[id=pattern-002, category=clean_architecture]
+name: Use Case Pattern
+use_case: Encapsulate business logic
+when: Complex operations, multiple repos, business rules
+code: |
+  type CreateUserUseCase struct { userRepo domain.UserRepository; emailSender EmailSender }
+  func (uc *CreateUserUseCase) Execute(ctx context.Context, input CreateUserInput) (*domain.User, error) {
+      if err := input.Validate(); err != nil { return nil, err }
+      existing, _ := uc.userRepo.FindByEmail(ctx, input.Email)
+      if existing != nil { return nil, domain.ErrUserAlreadyExists }
+      user := domain.NewUser(input.Name, input.Email, input.Password)
+      if err := uc.userRepo.Create(ctx, user); err != nil { return nil, err }
+      go func() { _ = uc.emailSender.SendWelcome(context.Background(), user.Email) }()
+      return user, nil
+  }
+benefits: Single responsibility, testable, reusable
+
+@pattern[id=pattern-003, category=clean_architecture]
+name: Domain Entity with Constructor
+use_case: Enforce entity invariants
+when: Entity has validation, business rules, behavior
+code: |
+  type User struct { ID uuid.UUID; Name string; Email string; PasswordHash string }
+  func NewUser(name, email, password string) (*User, error) {
+      if name == "" { return nil, ErrEmptyName }
+      if !isValidEmail(email) { return nil, ErrInvalidEmail }
+      hash, _ := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+      return &User{ID: uuid.New(), Name: name, Email: strings.ToLower(email), PasswordHash: string(hash)}, nil
+  }
+  func (u *User) CheckPassword(password string) bool {
+      return bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) == nil
+  }
+benefits: Cannot create invalid entities, encapsulated rules
+
+@pattern[id=pattern-010, category=error_handling]
+name: Custom Domain Errors
+use_case: Type-safe error handling
+when: Need to distinguish errors, different handling, API responses
+code: |
+  var (ErrUserNotFound = errors.New("user not found"); ErrUserAlreadyExists = errors.New("user already exists"))
+  func (r *repository) FindByID(ctx context.Context, id uuid.UUID) (*User, error) {
+      if err := r.db.First(&user, id).Error; err != nil {
+          if errors.Is(err, gorm.ErrRecordNotFound) { return nil, ErrUserNotFound }
+          return nil, fmt.Errorf("querying: %w", err)
+      }
+      return &user, nil
+  }
+benefits: Type-safe with errors.Is(), clear semantics, easy HTTP mapping
+
+@pattern[id=pattern-020, category=concurrency]
+name: Worker Pool
+use_case: Limit concurrent tasks
+when: Many tasks, limit resources, CPU/IO parallel work
+code: |
+  func ProcessItems(ctx context.Context, items []Item) error {
+      jobs := make(chan Item, len(items)); results := make(chan error, len(items))
+      var wg sync.WaitGroup
+      for i := 0; i < runtime.NumCPU(); i++ {
+          wg.Add(1)
+          go func() {
+              defer wg.Done()
+              for item := range jobs {
+                  select {
+                  case <-ctx.Done(): results <- ctx.Err(); return
+                  default: results <- processItem(ctx, item)
+                  }
+              }
+          }()
+      }
+      for _, item := range items { jobs <- item }
+      close(jobs)
+      go func() { wg.Wait(); close(results) }()
+      for err := range results { if err != nil { return err } }
+      return nil
+  }
+benefits: Limited concurrency, efficient, context cancellation
+
+@pattern[id=pattern-030, category=fiber]
+name: Middleware Composition
+use_case: Reusable HTTP middleware
+when: Auth, logging, metrics, validation, error handling
+code: |
+  func AuthMiddleware(jwtSecret string) fiber.Handler {
+      return func(c *fiber.Ctx) error {
+          token := c.Get("Authorization")
+          if token == "" { return fiber.NewError(401, "missing token") }
+          claims, err := validateJWT(token, jwtSecret)
+          if err != nil { return fiber.NewError(401, "invalid token") }
+          c.Locals("userID", claims.UserID)
+          return c.Next()
+      }
+  }
+  app.Use(LoggerMiddleware()); app.Use(AuthMiddleware(config.JWTSecret))
+benefits: Separation of concerns, reusable, testable
+
+@pattern[id=pattern-040, category=testing]
+name: Table-Driven Tests
+use_case: Test multiple scenarios
+when: Multiple test cases, different inputs/outputs, edge cases
+code: |
+  func TestValidateEmail(t *testing.T) {
+      tests := []struct{ name string; email string; wantErr bool }{
+          {name: "valid", email: "user@example.com", wantErr: false},
+          {name: "missing @", email: "userexample.com", wantErr: true},
+      }
+      for _, tt := range tests {
+          t.Run(tt.name, func(t *testing.T) {
+              err := ValidateEmail(tt.email)
+              if (err != nil) != tt.wantErr { t.Errorf("error = %v, wantErr %v", err, tt.wantErr) }
+          })
+      }
+  }
+benefits: Comprehensive coverage, easy to add cases
+
+@summary
+total: 8
+categories: clean_architecture(3), error_handling(1), concurrency(1), fiber(1), testing(1)

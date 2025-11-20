@@ -1,0 +1,578 @@
+@specops/workflow
+name: e2e-verification
+version: 2.1.0
+category: testing
+type: validation
+
+@description
+Workflow de verificación end-to-end que valida que la aplicación REALMENTE funciona en un navegador real. Usa Chrome DevTools MCP y Playwright para ejecutar tests E2E, detectar errores de runtime, validar rutas y assets, y garantizar que el código funcione en producción. Compatible con WSL.
+
+@requirements
+- Docker services running (backend, frontend, database)
+- Chrome/Chromium installed
+- Playwright installed (npm install -D @playwright/test)
+- Chrome DevTools MCP installed and configured
+- Test files exist in tests/e2e/
+
+@inputs
+- Application running at http://localhost:{{FRONTEND_PORT}}
+- Backend API at http://localhost:{{BACKEND_PORT}}
+- Test scenarios in tests/e2e/*.spec.ts
+- Test configuration in playwright.config.ts
+
+@outputs
+Reports:
+  - test-results/e2e/report.html (interactive HTML report)
+  - test-results/e2e/report.json (machine-readable)
+  - test-results/e2e/report.md (GitHub-friendly summary)
+
+Evidence:
+  - test-results/e2e/screenshots/ (failure screenshots)
+  - test-results/e2e/videos/ (test execution videos)
+  - test-results/e2e/traces/ (Playwright traces)
+  - test-results/e2e/console-errors.log
+
+Metrics:
+  - test-results/e2e/performance.json
+  - test-results/e2e/accessibility.json
+
+@workflow_steps
+
+0. CHECK for existing checkpoint 🆕 OPTIMIZATION v2.1.0
+   Detect if previous run was interrupted and resume if possible:
+
+   A. CHECK for checkpoint file:
+      - Location: .specops/.cache/e2e-checkpoint.json
+      - IF exists: READ checkpoint data
+
+   B. PARSE checkpoint structure:
+      ```json
+      {
+        "workflow": "e2e-verification",
+        "timestamp": <unix epoch>,
+        "last_completed_step": 3,
+        "test_scope": "critical",
+        "environment": "wsl",
+        "services_healthy": true,
+        "test_data_seeded": true,
+        "partial_results": {
+          "tests_passed": 15,
+          "tests_failed": 0
+        }
+      }
+      ```
+
+   C. VALIDATE checkpoint:
+      - Age < 30 minutes (fresh enough to resume)
+      - Same test scope as current run
+      - Services still running (docker ps)
+
+   D. IF valid checkpoint found:
+      ASK user: "Resume from step {last_completed_step + 1}? This will skip completed steps and save ~{estimated_time_saved} minutes. [y/n]"
+
+      IF yes:
+        - LOAD checkpoint state
+        - SKIP to step {last_completed_step + 1}
+        - LOG: "✅ Resumed from checkpoint (saved {time_saved})"
+
+      IF no:
+        - DELETE old checkpoint
+        - START from step 1
+
+   E. IF no valid checkpoint:
+      - START from step 1
+      - PREPARE to save checkpoints
+
+   checkpoint_strategy:
+     save_after_steps: [3, 4, 6, 7, 11]  # Major milestones
+     checkpoint_file: .specops/.cache/e2e-checkpoint.json
+     ttl: 1800 seconds (30 minutes)
+     auto_cleanup: Delete after successful completion
+
+   performance_benefit: |
+     Saves 3-5 minutes on test failures by allowing resume instead of full re-run.
+     Example: If tests fail at step 8, can resume from step 7 instead of re-running
+     entire prerequisite verification, environment setup, etc.
+
+1. ACTIVATE qa-automation agent
+
+2. DETECT environment:
+   - Check if WSL: grep -qi microsoft /proc/version
+   - Check if Windows: $env:OS or $OSTYPE
+   - Check if macOS: uname -s contains Darwin
+   - Check if Linux: uname -s contains Linux
+   - Set CHROME_PATH based on environment
+
+3. VERIFY prerequisites:
+   A. Check Docker services running:
+      - docker ps | grep backend
+      - docker ps | grep frontend
+      - docker ps | grep postgres
+      - IF not running: FAIL with message "Run ./scripts/dev.sh first"
+
+   B. Check service healthchecks:
+      - Backend: curl http://localhost:{{BACKEND_PORT}}/health
+      - Frontend: curl http://localhost:{{FRONTEND_PORT}}
+      - Database: docker exec postgres pg_isready
+      - Wait up to 30 seconds for services
+      - IF timeout: FAIL with "Services not healthy"
+
+   C. Check Playwright installed:
+      - npx playwright --version
+      - IF not installed: npm install -D @playwright/test
+      - npx playwright install chromium
+
+   D. Check Chrome DevTools MCP:
+      - For Claude Code: claude mcp list | grep chrome-devtools
+      - For Codex: cat ~/.codex/config.toml | grep chrome-devtools
+      - IF not found: Suggest running install-chrome-devtools-mcp.sh
+      - Can proceed without MCP (Playwright still works)
+
+   E. Check test files exist:
+      - tests/e2e/*.spec.ts
+      - IF no tests: FAIL with "No E2E tests found. Run /create-e2e-tests first"
+
+   F. SAVE checkpoint 🆕 v2.1.0
+      - WRITE .specops/.cache/e2e-checkpoint.json
+      - SET last_completed_step = 3
+      - SET services_healthy = true
+      - LOG: "💾 Checkpoint saved (can resume from step 4)"
+
+4. PREPARE test environment:
+   A. Seed test data (if needed):
+      - Check for tests/e2e/fixtures/seed.ts
+      - IF exists: npm run test:e2e:seed
+      - Seed: Test user, sample data, etc.
+
+   B. Clear browser state:
+      - Clear Playwright cache
+      - Delete .auth/state.json (if exists)
+
+   C. Set environment variables:
+      - BASE_URL=http://localhost:{{FRONTEND_PORT}}
+      - API_URL=http://localhost:{{BACKEND_PORT}}
+      - TEST_USER_EMAIL=test@example.com
+      - TEST_USER_PASSWORD=test123
+
+   D. SAVE checkpoint 🆕 v2.1.0
+      - WRITE .specops/.cache/e2e-checkpoint.json
+      - SET last_completed_step = 4
+      - SET test_data_seeded = true
+      - LOG: "💾 Checkpoint saved (can resume from step 5)"
+
+5. DETERMINE test scope:
+   ASK user (or auto-detect from context):
+   - Smoke tests only? (< 1 min, quick validation)
+   - Critical path? (3-5 min, essential journeys)
+   - Full suite? (10-15 min, comprehensive testing)
+
+   Auto-detection rules:
+   - IF dev-story just completed: Critical path
+   - IF pre-merge: Full suite
+   - IF quality-gate: Full suite
+   - IF manual invocation: Ask user
+   - Default: Critical path
+
+6. EXECUTE E2E tests:
+   A. Launch Playwright:
+      ```bash
+      npx playwright test \
+        --project=chromium \
+        --reporter=html,json,line \
+        --output=test-results/e2e \
+        {{TEST_SCOPE_FLAG}}
+      ```
+
+      TEST_SCOPE_FLAG:
+      - Smoke: --grep @smoke
+      - Critical: --grep @critical
+      - Full: (no flag, run all)
+
+   B. Monitor execution:
+      - Track test progress
+      - Capture failures in real-time
+      - IF test fails: Continue to run all tests (don't bail)
+
+   C. Use Chrome DevTools MCP (if available):
+      - Open Chrome with DevTools
+      - Monitor console for errors
+      - Capture network requests
+      - Measure performance metrics
+      - Take screenshots at key points
+
+   D. SAVE checkpoint 🆕 v2.1.0
+      - WRITE .specops/.cache/e2e-checkpoint.json
+      - SET last_completed_step = 6
+      - SET test_scope = {current_scope}
+      - SET partial_results = {tests_passed, tests_failed}
+      - LOG: "💾 Checkpoint saved (can resume from step 7)"
+
+7. COLLECT test results:
+   A. Parse Playwright results:
+      - Total tests run
+      - Passed count
+      - Failed count
+      - Skipped count
+      - Duration
+
+   B. Extract evidence:
+      - Screenshots (failures + key steps)
+      - Videos (failed tests)
+      - Traces (for debugging)
+      - Console errors from browser
+
+   C. Gather metrics:
+      - Performance: TTFB, FCP, LCP, TTI, CLS
+      - Accessibility: WCAG violations
+      - Network: Failed requests, slow APIs
+      - Visual: Regression diff pixels
+
+   D. SAVE checkpoint 🆕 v2.1.0
+      - WRITE .specops/.cache/e2e-checkpoint.json
+      - SET last_completed_step = 7
+      - SET test_results = {passed, failed, duration}
+      - SET metrics = {performance, accessibility}
+      - LOG: "💾 Checkpoint saved (can resume from step 8)"
+
+8. ANALYZE failures (if any):
+   For each failed test:
+   A. Determine failure type:
+      - Assertion failure? (expected vs actual)
+      - Timeout? (element not found, page didn't load)
+      - Network error? (API call failed)
+      - Console error? (JavaScript exception)
+      - Visual regression? (UI changed)
+
+   B. Extract actionable info:
+      - Screenshot at moment of failure
+      - Console errors with stack trace
+      - Failed network requests with status codes
+      - Element selector that failed
+      - Expected vs actual values
+
+   C. Generate bug report:
+      ```markdown
+      ## Test Failure: {{TEST_NAME}}
+
+      **Type:** {{FAILURE_TYPE}}
+      **Location:** {{FILE}}:{{LINE}}
+
+      ### Error
+      {{ERROR_MESSAGE}}
+
+      ### Screenshot
+      ![Failure]({{SCREENSHOT_PATH}})
+
+      ### Console Errors
+      {{CONSOLE_ERRORS}}
+
+      ### Network Failures
+      {{NETWORK_LOG}}
+
+      ### Reproduction Steps
+      1. {{STEPS}}
+
+      ### Expected Behavior
+      {{EXPECTED}}
+
+      ### Actual Behavior
+      {{ACTUAL}}
+      ```
+
+9. CHECK performance metrics:
+   Compare against thresholds:
+   - TTFB < 200ms
+   - FCP < 1.8s
+   - LCP < 2.5s
+   - TTI < 3.8s
+   - CLS < 0.1
+
+   IF any metric exceeds threshold:
+   - WARN: "Performance degradation detected"
+   - Include metrics in report
+   - Don't fail tests (warning only)
+
+10. CHECK accessibility:
+    Run axe-core checks:
+    - Semantic HTML
+    - ARIA attributes
+    - Keyboard navigation
+    - Color contrast
+    - Alt text
+
+    IF WCAG violations found:
+    - WARN: "Accessibility issues detected"
+    - List violations with severity
+    - Don't fail tests (warning only, unless critical)
+
+11. GENERATE reports:
+    A. HTML report (interactive):
+       - Test summary with pass/fail counts
+       - Test execution timeline
+       - Screenshots and videos embedded
+       - Filterable by status, file, browser
+
+    B. JSON report (machine-readable):
+       ```json
+       {
+         "summary": {
+           "total": 45,
+           "passed": 42,
+           "failed": 3,
+           "skipped": 0,
+           "duration": 245000
+         },
+         "tests": [...],
+         "failures": [...],
+         "performance": {...},
+         "accessibility": {...}
+       }
+       ```
+
+    C. Markdown report (GitHub-friendly):
+       ```markdown
+       # E2E Test Results
+
+       **Status:** ❌ FAILED
+       **Duration:** 4m 5s
+       **Tests:** 42/45 passed (93%)
+
+       ## Summary
+       - ✅ 42 passed
+       - ❌ 3 failed
+       - ⏭️ 0 skipped
+
+       ## Failures
+       ### 1. User Login Flow
+       - **Error:** Timeout waiting for dashboard
+       - **Screenshot:** [View](./screenshots/login-failure.png)
+       - **Console:** TypeError: Cannot read property 'id' of undefined
+
+       ## Performance
+       - ⚠️ LCP: 3.2s (threshold: 2.5s)
+       - ✅ FCP: 1.5s
+       - ✅ TTI: 3.1s
+
+       ## Accessibility
+       - ⚠️ 2 WCAG violations found
+       ```
+
+    D. SAVE checkpoint 🆕 v2.1.0
+       - WRITE .specops/.cache/e2e-checkpoint.json
+       - SET last_completed_step = 11
+       - SET reports_generated = true
+       - SET report_paths = {html, json, md}
+       - LOG: "💾 Checkpoint saved (can resume from step 12)"
+
+12. CLEANUP test environment:
+    - Delete test data from database
+    - Clear test user accounts
+    - Reset application state
+    - Remove temporary files
+    - Keep evidence (screenshots, videos) for debugging
+
+13. DETERMINE outcome:
+    SUCCESS criteria (ALL must be true):
+    - ✅ All tests passed (0 failures)
+    - ✅ No critical console errors
+    - ✅ No network failures (except expected)
+    - ✅ No critical accessibility violations
+
+    IF success:
+    - RETURN: "E2E verification PASSED ✅"
+    - ALLOW: dev-story to complete
+    - ALLOW: quality-gate to pass
+    - ALLOW: merge to proceed
+
+    IF failure:
+    - RETURN: "E2E verification FAILED ❌"
+    - BLOCK: dev-story completion
+    - BLOCK: quality-gate
+    - BLOCK: merge
+    - CREATE: Detailed bug reports
+    - NOTIFY: Developer with actionable fixes
+
+14. REPORT results:
+    A. Console output:
+       ```
+       🧪 E2E Verification Results
+       ===========================
+
+       Status: ✅ PASSED
+       Tests: 42/42 passed (100%)
+       Duration: 3m 45s
+
+       📊 Performance:
+         ✅ TTFB: 150ms
+         ✅ FCP: 1.2s
+         ✅ LCP: 2.1s
+         ✅ TTI: 2.8s
+
+       ♿ Accessibility:
+         ✅ No violations found
+
+       📁 Reports:
+         - HTML: test-results/e2e/report.html
+         - JSON: test-results/e2e/report.json
+         - MD: test-results/e2e/report.md
+
+       🎉 All E2E tests passed! Ready to merge.
+       ```
+
+    B. File outputs:
+       - Save all reports to test-results/e2e/
+       - Commit reports to Git (optional)
+       - Upload to CI artifacts (if in CI)
+
+    C. Workflow integration:
+       - Update dev-story status
+       - Update quality-gate checklist
+       - Add comment to PR (if in CI)
+
+    D. CLEANUP checkpoint 🆕 v2.1.0
+       - DELETE .specops/.cache/e2e-checkpoint.json (workflow completed)
+       - LOG: "🧹 Checkpoint cleaned up (workflow completed successfully)"
+
+@wsl_compatibility
+detection: |
+  if grep -qi microsoft /proc/version 2>/dev/null; then
+    IS_WSL=true
+    CHROME_PATH="chrome.exe"
+  else
+    CHROME_PATH="google-chrome"
+  fi
+
+considerations:
+  - Chrome must be installed on Windows host
+  - Use chrome.exe from WSL, not linux chrome
+  - Port forwarding automatic in WSL2
+  - File paths must use /mnt/c/ format for Windows
+  - Network: http://localhost works from WSL to host
+
+helper_usage:
+  - Use ~/.specops/mcp/chrome-wsl.sh if needed
+  - Playwright auto-detects chrome.exe on WSL
+
+@integration_points
+called_by:
+  - dev-story workflow (step 10, after quality gate)
+  - quality-gate workflow (comprehensive validation)
+  - CI/CD pipeline (on PR, pre-merge)
+  - Manual invocation: /e2e-verification
+
+calls:
+  - qa-automation agent (test execution)
+  - Chrome DevTools MCP (browser automation)
+  - Playwright (test runner)
+
+blocks:
+  - dev-story completion (if E2E fails)
+  - quality-gate pass (if E2E fails)
+  - Git merge (if E2E fails in CI)
+
+@error_handling
+docker_not_running:
+  message: "Docker services not running. Run ./scripts/dev.sh first."
+  action: Exit with error code 1
+
+services_unhealthy:
+  message: "Services failed healthcheck. Check logs: ./scripts/logs.sh"
+  action: Exit with error code 1
+
+playwright_not_installed:
+  message: "Playwright not installed. Installing..."
+  action: npm install -D @playwright/test && npx playwright install
+
+no_tests_found:
+  message: "No E2E tests found. Create tests first: /create-e2e-tests"
+  action: Exit with error code 1
+
+test_failures:
+  message: "{{N}} tests failed. See report: test-results/e2e/report.html"
+  action: Exit with error code 1, provide detailed reports
+
+chrome_not_found:
+  message: "Chrome not found. Install Chrome or Chromium."
+  action: Provide installation instructions, exit with error code 1
+
+@performance_optimization
+parallel_execution:
+  enabled: true
+  workers: 4 (or CPU count)
+  shard: Support for CI sharding
+
+caching:
+  playwright_browsers: Cache Chromium binary
+  node_modules: Cache dependencies
+  test_state: Cache auth state between tests
+
+incremental:
+  only_affected: Run only tests affected by changes
+  smart_retry: Retry only flaky tests
+
+@ci_cd_integration
+github_actions:
+  - Run on every PR
+  - Run on push to main
+  - Upload artifacts (reports, videos)
+  - Comment on PR with results
+
+gitlab_ci:
+  - Similar to GitHub Actions
+  - Use artifacts for reports
+
+docker_in_ci:
+  - Use docker-compose in CI
+  - Wait for services before tests
+  - Clean up after tests
+
+@success_criteria
+all_tests_green: 100% pass rate
+no_console_errors: Zero critical console errors
+no_network_failures: All APIs respond successfully
+performance_acceptable: All metrics within thresholds
+accessibility_compliant: No critical WCAG violations
+visual_consistency: No unintended visual changes
+
+@best_practices
+do:
+  - Run E2E tests AFTER every feature implementation
+  - Block completion until tests pass
+  - Capture evidence (screenshots, videos)
+  - Report actionable bugs
+  - Run full suite before merge
+  - Keep tests fast (< 10 min full suite)
+
+dont:
+  - Don't skip E2E tests (ever)
+  - Don't ignore flaky tests (fix them)
+  - Don't test without cleanup
+  - Don't rely on mocks (use real services)
+  - Don't test third-party services directly
+
+@troubleshooting
+tests_hang:
+  cause: Waiting for element that never appears
+  fix: Check selector, increase timeout, fix app bug
+
+flaky_tests:
+  cause: Race conditions, timing issues
+  fix: Use proper waits, not arbitrary sleeps
+
+chrome_crashes:
+  cause: Out of memory, incompatible version
+  fix: Increase memory, update Chrome/Playwright
+
+wsl_network_issues:
+  cause: Port forwarding, firewall
+  fix: Check WSL2, disable firewall, use localhost
+
+@version_history
+2.1.0 (2025-11-18): Added resumable checkpoints for long-running tests (OPTIMIZATION)
+  * NEW: Step 0 checks for existing checkpoint and offers resume
+  * CHECKPOINTS: Save state after steps 3, 4, 6, 7, 11 (major milestones)
+  * RESUME: Skip completed steps on failure/interruption
+  * PERFORMANCE: Saves 3-5 minutes on test failures (can resume instead of full re-run)
+  * TTL: 30 minutes (checkpoint auto-expires after 30 min)
+  * CLEANUP: Auto-delete checkpoint on successful completion
+2.0.0: Initial E2E verification workflow with Chrome DevTools MCP integration

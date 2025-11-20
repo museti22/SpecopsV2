@@ -1,0 +1,513 @@
+@specops/workflow
+name: docker-setup
+version: 2.1.0
+category: core
+type: infrastructure
+
+@description
+Genera configuración completa de Docker para el proyecto, incluyendo docker-compose para desarrollo y producción, Dockerfiles optimizados, scripts de automatización, y configuración de hot reload. Sistema Docker-First: la app SIEMPRE se levanta con Docker.
+
+@requirements
+- architecture.md (para entender stack y servicios)
+- Proyecto inicializado con estructura básica
+- Docker y Docker Compose instalados
+
+@inputs
+- architecture.md (stack, servicios, arquitectura)
+- .specops/config.toon (configuración del proyecto)
+- .specops/system.toon (preferencias del usuario)
+
+@outputs
+Development:
+  - docker/dev/docker-compose.dev.yml
+  - docker/dev/backend.dev.Dockerfile
+  - docker/dev/frontend.dev.Dockerfile
+  - docker/dev/.env.dev
+  - docker/dev/.env.dev.example
+
+Production:
+  - docker/prod/docker-compose.prod.yml
+  - docker/prod/backend.prod.Dockerfile
+  - docker/prod/frontend.prod.Dockerfile
+  - docker/prod/.env.prod.example
+
+Database:
+  - docker/postgres/init.sql
+  - docker/postgres/migrations/README.md
+
+Scripts:
+  - scripts/dev.sh
+  - scripts/prod.sh
+  - scripts/stop.sh
+  - scripts/logs.sh
+  - scripts/reset.sh
+  - scripts/test.sh
+  - scripts/debug.sh
+
+Configuration:
+  - .air.toml (Go hot reload)
+  - vite.config.js (updated for Docker HMR)
+  - .dockerignore
+
+Documentation:
+  - docs/DOCKER.md
+
+@workflow_steps
+1. ACTIVATE devops-expert agent
+
+2. VALIDATE prerequisites:
+   - Docker installed and running
+   - Docker Compose installed
+   - Project structure exists (backend/, frontend/)
+
+3. READ project configuration:
+   - READ architecture.md to understand:
+     * Tech stack (Go version, Node version, PostgreSQL version)
+     * Required services (backend, frontend, database, redis, etc.)
+     * API structure (REST, GraphQL, WebSocket)
+     * Authentication method (JWT, sessions)
+     * Port configurations
+   - READ .specops/config.toon for project settings
+   - READ .specops/system.toon for user preferences
+
+4. CHECK LATEST VERSIONS from official sources:
+   CRITICAL: ALWAYS verify LATEST versions BEFORE generating any Docker configuration.
+   Do NOT wait for "stable" tags - use the most recent published version.
+
+   A. Check Go version:
+      - Fetch: https://go.dev/dl/?mode=json
+      - Parse JSON: Get [0].version (LATEST release)
+      - Alternative: Web search "golang latest version 2025"
+      - Store as: GO_VERSION (e.g., "1.23" or "1.23.4")
+      - Docker image: golang:${GO_VERSION}-alpine
+      - Example: Go 1.23.4 → use golang:1.23-alpine
+
+   B. Check Node.js LTS version:
+      - Fetch: https://nodejs.org/dist/index.json
+      - Parse JSON: Find first entry where .lts != false
+      - Get .version (e.g., "v20.11.0")
+      - Store as: NODE_VERSION (e.g., "20" or "20.11")
+      - Docker image: node:${NODE_VERSION}-alpine
+
+   C. Check PostgreSQL version:
+      - Web search: "postgresql latest version docker alpine"
+      - Alternative: Check https://hub.docker.com/_/postgres
+      - Get LATEST major version with -alpine tag
+      - Store as: POSTGRES_VERSION (e.g., "17")
+      - Docker image: postgres:${POSTGRES_VERSION}-alpine
+      - Example: PostgreSQL 17.2 → use postgres:17-alpine
+
+   D. Check Redis version:
+      - Web search: "redis latest version docker alpine"
+      - Alternative: Check https://hub.docker.com/_/redis
+      - Get LATEST major version with -alpine tag
+      - Store as: REDIS_VERSION (e.g., "7")
+      - Docker image: redis:${REDIS_VERSION}-alpine
+      - Example: Redis 7.4 → use redis:7-alpine
+
+   E. Check Fiber version (Go web framework):
+      - Fetch: https://api.github.com/repos/gofiber/fiber/releases/latest
+      - Parse JSON: Get .tag_name (e.g., "v2.52.0")
+      - Store as: FIBER_VERSION (e.g., "v2.52.0")
+      - Will be used in backend go.mod
+
+   F. Check GORM version (Go ORM):
+      - Fetch: https://api.github.com/repos/go-gorm/gorm/releases/latest
+      - Parse JSON: Get .tag_name (e.g., "v1.25.5")
+      - Store as: GORM_VERSION (e.g., "v1.25.5")
+      - Will be used in backend go.mod
+      - Also check: gorm.io/driver/postgres
+
+   G. Check Svelte version:
+      - Fetch: https://api.github.com/repos/sveltejs/svelte/releases/latest
+      - Parse JSON: Get .tag_name (e.g., "svelte@5.1.0")
+      - Store as: SVELTE_VERSION (e.g., "5.1.0")
+      - Will be used in frontend package.json
+      - Note: Svelte 5 uses runes API (breaking change from v4)
+
+   H. Check SvelteKit version:
+      - Fetch: https://api.github.com/repos/sveltejs/kit/releases/latest
+      - Parse JSON: Get .tag_name
+      - Store as: SVELTEKIT_VERSION (e.g., "2.5.0")
+      - Will be used in frontend package.json
+
+   I. Check Nginx version (PRODUCTION ONLY):
+      - Web search: "nginx latest version docker alpine"
+      - Alternative: Check https://hub.docker.com/_/nginx
+      - Get LATEST with -alpine tag
+      - Store as: NGINX_VERSION (e.g., "1.27")
+      - Docker image: nginx:${NGINX_VERSION}-alpine
+      - Usage: Only in production (dev uses Vite directly)
+
+   J. Check Alpine version:
+      - Web search: "alpine linux latest version"
+      - Alternative: Check https://hub.docker.com/_/alpine
+      - Get LATEST (e.g., "3.20" or "3.21")
+      - Store as: ALPINE_VERSION (e.g., "3.20")
+      - Docker image: alpine:${ALPINE_VERSION}
+
+   VERSION SELECTION RULES:
+   - Use latest STABLE versions (not beta, rc, or alpha)
+   - For Node.js: Use LTS (Long Term Support), NOT Current
+   - For Go: Use latest stable or N-1 if N is very recent (<1 month)
+   - Prefer major.minor tags over full semver (e.g., "1.22" not "1.22.0")
+   - This allows automatic patch updates via Docker
+   - ALWAYS use -alpine variants (smaller images)
+   - NEVER use versions older than 6 months without explicit reason
+
+   OUTPUT: Document checked versions:
+   ```
+   ✅ Version Check Complete (as of 2025-11-18):
+   - Go: 1.25.4 (latest stable)
+   - Node.js: 24.11.1 LTS (latest LTS)
+   - PostgreSQL: 17.2 (latest stable - v18 is preview/beta)
+   - Redis: 8.2 (latest stable)
+   - Nginx: 1.27.3 (latest stable)
+   - Alpine: 3.20 (latest stable)
+
+   Using Docker tags:
+   - golang:1.25-alpine
+   - node:24-alpine
+   - postgres:17-alpine
+   - redis:8-alpine
+   - nginx:1.27-alpine
+   - alpine:3.20
+   ```
+
+5. ANALYZE and PLAN Docker architecture:
+   - Identify all services needed:
+     * Backend (Go + Fiber)
+     * Frontend (Svelte + SvelteKit)
+     * PostgreSQL database
+     * Redis (if needed for caching/sessions)
+     * Adminer (database UI for development)
+   - Plan network topology
+   - Plan volume strategy
+   - Plan healthcheck strategy
+
+6. GENERATE Development Configuration:
+
+   A. docker/dev/docker-compose.dev.yml:
+      - PostgreSQL service:
+        * postgres:${POSTGRES_VERSION}-alpine image (version from step 4)
+        * Named volume for data persistence
+        * Init scripts mounted
+        * Migrations directory mounted
+        * Healthcheck with pg_isready
+        * Port 5432 exposed
+
+      - Backend service:
+        * Build from backend.dev.Dockerfile
+        * Volume mount: ./backend:/app (hot reload)
+        * Exclude: /app/tmp (Air build directory)
+        * Port 8080 (API) exposed
+        * Port 2345 (Delve debugger) exposed
+        * Environment variables (DB connection, JWT, CORS, logging)
+        * Depends on postgres (service_healthy)
+        * Healthcheck on /health endpoint
+        * Security opts for debugging (SYS_PTRACE)
+
+      - Frontend service:
+        * Build from frontend.dev.Dockerfile
+        * Volume mount: ./frontend:/app (HMR)
+        * Exclude: /app/node_modules
+        * Port 5173 (Vite) exposed
+        * Environment variables (API URL, Vite config)
+        * Depends on backend
+
+      - Redis service (optional):
+        * redis:${REDIS_VERSION}-alpine image (version from step 4)
+        * Named volume for persistence
+        * Port 6379 exposed
+        * Healthcheck with redis-cli ping
+
+      - Adminer service:
+        * adminer:latest image (pinned to latest stable)
+        * Port 8081 exposed
+        * Connected to postgres
+        * Development only
+
+      - Volumes: postgres_data_dev, redis_data_dev
+      - Network: app_network (custom bridge)
+
+   B. docker/dev/backend.dev.Dockerfile:
+      - FROM golang:${GO_VERSION}-alpine (version from step 4)
+      - Install development tools (git, curl)
+      - Install Air (hot reload): go install github.com/cosmtrek/air@latest
+      - Install Delve (debugger): go install github.com/go-delve/delve/cmd/dlv@latest
+      - WORKDIR /app
+      - Copy go.mod, go.sum
+      - Download dependencies
+      - Copy source code
+      - EXPOSE 8080 2345
+      - CMD ["air", "-c", ".air.toml"]
+
+   C. docker/dev/frontend.dev.Dockerfile:
+      - FROM node:${NODE_VERSION}-alpine (version from step 4)
+      - WORKDIR /app
+      - Copy package.json, package-lock.json
+      - RUN npm ci
+      - Copy source code
+      - EXPOSE 5173
+      - CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+
+   D. docker/dev/.env.dev:
+      - DB_NAME=app_db
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - JWT_SECRET=dev-secret-change-in-prod
+      - LOG_LEVEL=debug
+      - CORS_ORIGINS=http://localhost:5173,http://localhost:3000
+      - PROJECT_NAME=myapp
+      - GO_VERSION=${GO_VERSION}
+      - NODE_VERSION=${NODE_VERSION}
+      - POSTGRES_VERSION=${POSTGRES_VERSION}
+      - REDIS_VERSION=${REDIS_VERSION}
+
+7. GENERATE Production Configuration:
+
+   A. docker/prod/docker-compose.prod.yml:
+      - Similar structure but:
+        * No volume mounts (code compiled in image)
+        * No debug ports
+        * No Adminer
+        * Production-optimized settings
+        * Resource limits
+        * Restart policies
+      - Use same versions from step 4:
+        * postgres:${POSTGRES_VERSION}-alpine
+        * redis:${REDIS_VERSION}-alpine
+
+   B. docker/prod/backend.prod.Dockerfile:
+      - Multi-stage build:
+        * Stage 1 (builder): FROM golang:${GO_VERSION}-alpine
+          Build Go binary
+        * Stage 2 (runtime): FROM alpine:${ALPINE_VERSION}
+          Minimal Alpine with binary only
+      - No development tools
+      - Non-root user
+      - Optimized for size
+
+   C. docker/prod/frontend.prod.Dockerfile:
+      - Multi-stage build:
+        * Stage 1 (builder): FROM node:${NODE_VERSION}-alpine
+          npm run build
+        * Stage 2 (runtime): FROM nginx:${NGINX_VERSION}-alpine
+          Serve static files
+      - Optimized nginx config
+      - Minimal size
+
+8. GENERATE Database Setup:
+
+   A. docker/postgres/init.sql:
+      - Initial database schema
+      - Create extensions (uuid-ossp, etc.)
+      - Initial roles and permissions
+
+   B. docker/postgres/migrations/README.md:
+      - Explanation of migration system
+      - How to add new migrations
+      - Migration naming convention
+
+9. GENERATE Automation Scripts:
+
+   A. scripts/dev.sh:
+      - Check Docker is running
+      - Load .env.dev
+      - Start docker-compose.dev.yml
+      - Wait for PostgreSQL (pg_isready)
+      - Wait for Backend (/health endpoint)
+      - Wait for Frontend (port 5173)
+      - Display service URLs
+      - Display useful commands
+
+   B. scripts/prod.sh:
+      - Similar to dev.sh but for production
+      - Additional security checks
+      - Build images first
+
+   C. scripts/stop.sh:
+      - Stop all services
+      - docker-compose down
+
+   D. scripts/logs.sh:
+      - Accept service name argument (default: all)
+      - docker-compose logs -f [service]
+
+   E. scripts/reset.sh:
+      - Warning prompt (data will be deleted)
+      - Stop services
+      - Remove volumes
+      - Restart services
+
+   F. scripts/test.sh:
+      - Run backend tests in container
+      - Run frontend tests in container
+      - Display coverage
+
+   G. scripts/debug.sh:
+      - Show Delve debugger info (port 2345)
+      - Show VS Code launch.json example
+      - Open backend logs
+
+10. GENERATE Configuration Files:
+
+   A. .air.toml:
+      - Root directory
+      - Temp directory: tmp
+      - Build command: go build -o ./tmp/main ./cmd/api
+      - Watch: *.go files
+      - Exclude: tmp, vendor, testdata
+      - Delay: 1000ms
+      - Color output
+
+   B. vite.config.js updates:
+      - Add to existing vite.config.js:
+        * server.host: '0.0.0.0'
+        * server.port: 5173
+        * server.strictPort: true
+        * server.hmr.host: 'localhost'
+        * server.watch.usePolling: true
+        * server.watch.interval: 1000
+
+   C. .dockerignore:
+      - node_modules
+      - tmp
+      - .git
+      - *.log
+      - .env*
+      - dist
+      - build
+
+11. GENERATE Documentation:
+
+    A. docs/DOCKER.md:
+       - Overview of Docker setup
+       - Prerequisites
+       - Quick start guide
+       - Development workflow
+       - Production deployment
+       - Hot reload explanation
+       - Debugging guide
+       - Troubleshooting section
+       - Common commands reference
+       - Document versions used (from step 4)
+
+12. MAKE Scripts Executable:
+    - chmod +x scripts/*.sh
+
+13. VALIDATE Generated Files:
+    - Validate docker-compose.yml syntax:
+      * docker-compose -f docker/dev/docker-compose.dev.yml config
+    - Validate Dockerfile syntax
+    - Validate bash script syntax
+    - Check for common issues:
+      * Port conflicts
+      * Volume mount paths
+      * Environment variable placeholders
+    - Verify versions are correctly applied to all Dockerfiles
+
+14. TEST Basic Functionality:
+    - Try to start services (dry run if possible)
+    - Check healthchecks are properly configured
+    - Verify networks are created
+    - Verify volumes are created
+
+15. SUMMARIZE and OUTPUT:
+    - List all generated files
+    - Explain what each file does
+    - Document versions selected (from step 4)
+    - Provide quick start instructions
+    - Highlight important configuration points
+    - Show example commands
+    - Remind user that versions were verified against official sources
+
+@integration_points
+Called by:
+  - architecture workflow (after architecture design)
+  - Manual invocation: /docker-setup
+
+Calls:
+  - devops-expert agent (for Docker expertise)
+
+Updates:
+  - Creates docker/ directory structure
+  - Creates scripts/ directory
+  - Updates vite.config.js
+  - Creates .air.toml
+  - Creates .dockerignore
+  - Creates docs/DOCKER.md
+
+@success_criteria
+1. All Docker files generated successfully
+2. docker-compose config validates without errors
+3. Scripts are executable and have proper syntax
+4. Documentation is clear and complete
+5. Configuration is beginner-friendly
+6. Hot reload is properly configured
+7. Healthchecks are working
+8. Networks and volumes are properly named
+9. Security best practices are followed
+10. Development and production configs are distinct
+
+@error_handling
+If Docker not installed:
+  - Provide installation instructions
+  - Link to official Docker docs
+  - Suggest alternatives (Podman, etc.)
+
+If port conflicts detected:
+  - List conflicting services
+  - Suggest how to stop them
+  - Offer alternative ports
+
+If invalid architecture.md:
+  - List missing information
+  - Request user to complete architecture first
+  - Provide examples
+
+@user_interaction
+Verbose mode:
+  - Show each step being executed
+  - Explain WHY each choice was made
+  - Display file contents being generated
+
+Minimal mode:
+  - Show only progress indicators
+  - Display summary at end
+
+Always:
+  - Ask confirmation before overwriting existing files
+  - Provide clear next steps
+  - Show example commands
+
+@quality_checks
+Before completing:
+1. All services have healthchecks
+2. All services have proper dependencies
+3. All volumes are properly named
+4. All ports are properly mapped
+5. All environment variables have defaults (dev) or examples (prod)
+6. All scripts have proper error handling
+7. All Dockerfiles follow best practices
+8. Documentation is complete and accurate
+
+@next_steps_after_completion
+After docker-setup completes, user should:
+1. Review generated files
+2. Customize .env.dev if needed
+3. Run: ./scripts/dev.sh
+4. Verify all services start correctly
+5. Test hot reload (edit code and see changes)
+6. Test debugging (attach debugger)
+7. Continue with development workflow
+
+@performance_targets
+Generation time: < 30 seconds
+File count: ~20 files
+Total size: < 100KB (excluding Docker images)
+Validation time: < 10 seconds
+
+@version_history
+2.1.0: Added automatic version checking from official sources (step 4)
+2.0.0: Initial docker-setup workflow with Docker-first strategy

@@ -1,0 +1,753 @@
+@specops/template
+version: 2.0.0
+id: architecture-doc
+name: Architecture Document Template
+category: documentation
+priority: CRITICAL
+
+@description
+Comprehensive architecture document template following Clean Architecture principles - includes layer definitions, component diagrams, data flow, and ADRs
+
+@usage
+Used by: architecture workflow
+Output: docs/architecture.md
+Purpose: Document system architecture for implementation teams
+
+@template
+---
+# Architecture Document: {project-name}
+
+**Version:** {version}
+**Date:** {YYYY-MM-DD}
+**Author:** {architect-name}
+**Status:** {DRAFT | REVIEW | APPROVED | IMPLEMENTED}
+
+---
+
+## 1. Executive Summary
+
+### 1.1 Overview
+{High-level description of the system - what it does, who uses it, key capabilities}
+
+### 1.2 Architectural Style
+**Style:** {Clean Architecture | Hexagonal | Layered}
+**Deployment Model:** {Monolith | Modular Monolith | Microservices}
+
+**Rationale:**
+{Why this architectural style was chosen - what problems it solves, what benefits it provides}
+
+### 1.3 Key Architectural Drivers
+- **Scalability:** {scalability requirements and approach}
+- **Maintainability:** {how architecture supports long-term maintenance}
+- **Performance:** {performance requirements and strategies}
+- **Security:** {security requirements and measures}
+- **Team Structure:** {how architecture aligns with team organization}
+
+---
+
+## 2. System Context
+
+### 2.1 System Boundaries
+{Define what is inside the system and what is external}
+
+**Internal Components:**
+- {Component 1}
+- {Component 2}
+- {Component 3}
+
+**External Dependencies:**
+- {External API 1}
+- {External Service 2}
+- {External Database 3}
+
+### 2.2 User Actors
+- **{User Type 1}:** {description and key use cases}
+- **{User Type 2}:** {description and key use cases}
+- **{User Type 3}:** {description and key use cases}
+
+### 2.3 Integration Points
+{Describe how system integrates with external systems}
+
+---
+
+## 3. Clean Architecture Layers
+
+### 3.1 Layer Structure
+
+```
+┌─────────────────────────────────────────────────┐
+│         Presentation Layer (Outermost)           │
+│  HTTP Handlers, API Routes, DTOs, Validation    │
+├─────────────────────────────────────────────────┤
+│           Infrastructure Layer (Outer)           │
+│  Repositories, External APIs, Database, Email   │
+├─────────────────────────────────────────────────┤
+│         Application Layer (Use Cases)            │
+│   Use Cases, Application Logic, Transactions    │
+├─────────────────────────────────────────────────┤
+│            Domain Layer (Core/Center)            │
+│   Entities, Business Rules, Domain Interfaces   │
+└─────────────────────────────────────────────────┘
+```
+
+**Dependency Rule:** Dependencies point INWARD (outer layers depend on inner layers, never the reverse)
+
+### 3.2 Domain Layer (Core)
+
+**Location:** `domain/`
+
+**Responsibilities:**
+- Define business entities
+- Define repository interfaces
+- Define domain errors
+- Implement business rules
+- No framework dependencies
+
+**Components:**
+- **Entities:**
+  - `{Entity1}.go` - {description}
+  - `{Entity2}.go` - {description}
+  - `{Entity3}.go` - {description}
+
+- **Repository Interfaces:**
+  - `{Entity1}Repository.go` - {interface definition}
+  - `{Entity2}Repository.go` - {interface definition}
+
+- **Domain Errors:**
+  - `errors.go` - All domain errors (ErrNotFound, ErrAlreadyExists, etc.)
+
+**Allowed Dependencies:**
+- Go standard library only (context, errors, time, fmt)
+- UUID package (for IDs)
+
+**Forbidden Dependencies:**
+- GORM
+- Fiber
+- Any infrastructure/presentation code
+
+### 3.3 Application Layer (Use Cases)
+
+**Location:** `application/usecases/`
+
+**Responsibilities:**
+- Orchestrate use cases
+- Implement application business logic
+- Manage transactions
+- Coordinate between domain and infrastructure
+
+**Components:**
+- **Use Cases:**
+  - `{UseCase1}.go` - {description}
+  - `{UseCase2}.go` - {description}
+  - `{UseCase3}.go` - {description}
+
+**Dependencies:**
+- Domain layer (entities, repository interfaces)
+- Go standard library
+
+**Forbidden Dependencies:**
+- Infrastructure implementations
+- Presentation layer
+- GORM, Fiber, or framework code
+
+**Use Case Pattern:**
+```go
+type {UseCase}UseCase struct {
+    repo domain.{Entity}Repository
+    // other dependencies (interfaces from domain)
+}
+
+func New{UseCase}UseCase(repo domain.{Entity}Repository) *{UseCase}UseCase {
+    return &{UseCase}UseCase{repo: repo}
+}
+
+func (uc *{UseCase}UseCase) Execute(ctx context.Context, input {Input}) (*{Output}, error) {
+    // 1. Validate input
+    // 2. Execute domain logic
+    // 3. Call repository
+    // 4. Return result
+}
+```
+
+### 3.4 Infrastructure Layer (External)
+
+**Location:** `infrastructure/`
+
+**Responsibilities:**
+- Implement repository interfaces (GORM)
+- Integrate with external APIs
+- Handle file I/O
+- Email services
+- Caching
+
+**Components:**
+- **Persistence:**
+  - `persistence/gorm_{Entity1}_repository.go` - {description}
+  - `persistence/gorm_{Entity2}_repository.go` - {description}
+
+- **External Services:**
+  - `external/email_service.go` - {description}
+  - `external/{API}_client.go` - {description}
+
+**Dependencies:**
+- Domain interfaces (implements them)
+- GORM, database drivers
+- External SDKs
+- Go standard library
+
+**Forbidden Dependencies:**
+- Presentation layer
+- Direct handler access
+
+### 3.5 Presentation Layer (API/UI)
+
+**Location:** `presentation/`
+
+**Responsibilities:**
+- Handle HTTP requests
+- Validate input
+- Call use cases
+- Format responses
+- Route definition
+
+**Components:**
+- **Handlers:**
+  - `handlers/{Entity1}_handler.go` - {description}
+  - `handlers/{Entity2}_handler.go` - {description}
+
+- **DTOs:**
+  - `dto/{Entity1}_dto.go` - Request/Response DTOs
+
+- **Routes:**
+  - `routes/routes.go` - API route definitions
+
+**Dependencies:**
+- Application use cases
+- Domain errors (for error mapping)
+- Fiber framework
+- Validators
+
+**Forbidden Dependencies:**
+- Direct repository access
+- Infrastructure implementations
+- GORM models
+
+**Handler Pattern:**
+```go
+type {Entity}Handler struct {
+    useCase application.{UseCase}UseCase
+}
+
+func (h *{Entity}Handler) {Action}(c *fiber.Ctx) error {
+    // 1. Parse request DTO
+    // 2. Validate input
+    // 3. Call use case
+    // 4. Map domain errors to HTTP status
+    // 5. Return response DTO
+}
+```
+
+---
+
+## 4. Component Architecture
+
+### 4.1 Core Components
+
+#### {Component 1 Name}
+- **Purpose:** {what it does}
+- **Location:** {package path}
+- **Layer:** {Domain | Application | Infrastructure | Presentation}
+- **Dependencies:** {list of dependencies}
+- **Key Responsibilities:**
+  - {responsibility 1}
+  - {responsibility 2}
+
+#### {Component 2 Name}
+- **Purpose:** {what it does}
+- **Location:** {package path}
+- **Layer:** {Domain | Application | Infrastructure | Presentation}
+- **Dependencies:** {list of dependencies}
+- **Key Responsibilities:**
+  - {responsibility 1}
+  - {responsibility 2}
+
+### 4.2 Component Diagram
+
+```
+┌──────────────┐
+│   Frontend   │ (Svelte/SvelteKit)
+│   (Browser)  │
+└──────┬───────┘
+       │ HTTP/HTTPS
+       ↓
+┌──────────────────────────────────┐
+│     Presentation Layer            │
+│  ┌────────────┐  ┌─────────────┐ │
+│  │  Handlers  │  │    Routes   │ │
+│  └─────┬──────┘  └─────────────┘ │
+└────────┼─────────────────────────┘
+         │ calls
+         ↓
+┌──────────────────────────────────┐
+│     Application Layer             │
+│  ┌────────────┐  ┌─────────────┐ │
+│  │ Use Cases  │  │  App Logic  │ │
+│  └─────┬──────┘  └─────────────┘ │
+└────────┼─────────────────────────┘
+         │ uses
+         ↓
+┌──────────────────────────────────┐
+│       Domain Layer                │
+│  ┌────────────┐  ┌─────────────┐ │
+│  │  Entities  │  │ Interfaces  │ │
+│  └────────────┘  └─────────────┘ │
+└────────────────────┬─────────────┘
+                     │ implemented by
+                     ↓
+┌──────────────────────────────────┐
+│   Infrastructure Layer            │
+│  ┌────────────┐  ┌─────────────┐ │
+│  │ GORM Repos │  │  External   │ │
+│  │            │  │  Services   │ │
+│  └─────┬──────┘  └─────┬───────┘ │
+└────────┼───────────────┼─────────┘
+         │               │
+         ↓               ↓
+    PostgreSQL     External APIs
+```
+
+---
+
+## 5. Data Architecture
+
+### 5.1 Domain Entities
+
+#### {Entity 1}
+```go
+type {Entity1} struct {
+    ID          uuid.UUID
+    {Field1}    {Type}
+    {Field2}    {Type}
+    CreatedAt   time.Time
+    UpdatedAt   time.Time
+}
+```
+
+**Business Rules:**
+- {rule 1}
+- {rule 2}
+
+**Relationships:**
+- {relationship to other entities}
+
+#### {Entity 2}
+{Similar structure...}
+
+### 5.2 Database Schema
+
+**Technology:** PostgreSQL {version}
+
+**Tables:**
+
+#### Table: `{table_1}`
+```sql
+CREATE TABLE {table_1} (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    {column_1} {TYPE} NOT NULL,
+    {column_2} {TYPE},
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Indexes
+CREATE UNIQUE INDEX idx_{table_1}_{unique_column} ON {table_1}({unique_column});
+CREATE INDEX idx_{table_1}_{indexed_column} ON {table_1}({indexed_column});
+```
+
+#### Table: `{table_2}`
+{Similar structure...}
+
+**Relationships:**
+```sql
+-- Foreign Keys
+ALTER TABLE {table_2} ADD CONSTRAINT fk_{table_2}_{table_1}
+    FOREIGN KEY ({table_1}_id) REFERENCES {table_1}(id);
+
+-- Index on foreign key
+CREATE INDEX idx_{table_2}_{table_1}_id ON {table_2}({table_1}_id);
+```
+
+### 5.3 Migration Strategy
+
+**Tool:** golang-migrate or GORM AutoMigrate
+
+**Versioning:** Sequential numbering (000001, 000002, etc.)
+
+**Files:**
+- `migrations/{number}_{description}.up.sql` - Apply changes
+- `migrations/{number}_{description}.down.sql` - Rollback changes
+
+**Process:**
+1. Create up/down migration files
+2. Test locally (up → down → up)
+3. Review with postgres-expert
+4. Apply to staging
+5. Verify, then apply to production
+
+---
+
+## 6. API Design
+
+### 6.1 API Endpoints
+
+**Base URL:** `{base_url}/api/v1`
+
+**Authentication:** JWT tokens in HTTP-only cookies
+
+#### {Endpoint Group 1}
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| POST   | `/{resource}` | Create {resource} | Yes |
+| GET    | `/{resource}/:id` | Get {resource} by ID | Yes |
+| PUT    | `/{resource}/:id` | Update {resource} | Yes |
+| DELETE | `/{resource}/:id` | Delete {resource} | Yes |
+| GET    | `/{resource}` | List {resources} | Yes |
+
+**Request/Response Examples:**
+
+```json
+// POST /{resource}
+Request:
+{
+    "{field1}": "value",
+    "{field2}": "value"
+}
+
+Response (201 Created):
+{
+    "id": "uuid",
+    "{field1}": "value",
+    "{field2}": "value",
+    "created_at": "2025-01-15T10:00:00Z"
+}
+```
+
+### 6.2 Error Handling
+
+**Error Response Format:**
+```json
+{
+    "error": {
+        "code": "ERROR_CODE",
+        "message": "Human-readable message",
+        "details": {}
+    }
+}
+```
+
+**HTTP Status Codes:**
+- `200 OK` - Success
+- `201 Created` - Resource created
+- `400 Bad Request` - Validation error
+- `401 Unauthorized` - Not authenticated
+- `403 Forbidden` - Not authorized
+- `404 Not Found` - Resource not found
+- `409 Conflict` - Duplicate resource
+- `500 Internal Server Error` - Server error
+
+**Domain Error Mapping:**
+- `domain.ErrNotFound` → 404
+- `domain.ErrAlreadyExists` → 409
+- `domain.ErrUnauthorized` → 401
+- `domain.ErrForbidden` → 403
+- `domain.ErrValidation` → 400
+
+---
+
+## 7. Data Flow
+
+### 7.1 Request Flow
+
+```
+1. HTTP Request → Fiber Handler (Presentation)
+2. Handler validates request → parses DTO
+3. Handler calls Use Case (Application)
+4. Use Case executes business logic
+5. Use Case calls Repository interface (Domain)
+6. Repository implementation queries DB (Infrastructure)
+7. Data flows back up through layers
+8. Handler formats response → returns to client
+```
+
+### 7.2 Authentication Flow
+
+{Describe authentication flow - JWT generation, verification, refresh}
+
+### 7.3 Error Flow
+
+{Describe how errors propagate through layers and are handled}
+
+---
+
+## 8. Architectural Decisions (ADRs)
+
+### ADR-001: {Decision Title}
+
+**Status:** {Accepted | Rejected | Superseded}
+**Date:** {YYYY-MM-DD}
+
+**Context:**
+{What situation led to this decision? What forces are at play?}
+
+**Decision:**
+{What decision was made?}
+
+**Consequences:**
+**Positive:**
+- {benefit 1}
+- {benefit 2}
+
+**Negative:**
+- {drawback 1}
+- {drawback 2}
+
+**Alternatives Considered:**
+- {Alternative 1} - {why rejected}
+- {Alternative 2} - {why rejected}
+
+### ADR-002: {Decision Title}
+{Similar structure...}
+
+---
+
+## 9. Security Architecture
+
+### 9.1 Authentication
+{Describe authentication mechanism - JWT, OAuth, etc.}
+
+### 9.2 Authorization
+{Describe authorization approach - RBAC, claims-based, etc.}
+
+### 9.3 Data Protection
+- **Passwords:** Bcrypt hashing (cost >= 12)
+- **Sensitive Data:** {encryption approach}
+- **API Security:** {rate limiting, CORS, etc.}
+
+### 9.4 Security Best Practices
+- All database queries parameterized (SQL injection prevention)
+- Input validation at presentation layer
+- Output encoding
+- HTTPS only
+- Secure cookie flags (HttpOnly, Secure, SameSite)
+
+---
+
+## 10. Performance Considerations
+
+### 10.1 Caching Strategy
+{Describe caching approach - Redis, in-memory, CDN}
+
+### 10.2 Database Optimization
+- Indexes on foreign keys and frequently queried columns
+- Connection pooling configured
+- N+1 query prevention with GORM Preload
+- Query optimization with EXPLAIN ANALYZE
+
+### 10.3 Concurrency
+- Goroutines for I/O-bound operations (email, external APIs)
+- Worker pools for CPU-intensive tasks
+- Context propagation for cancellation
+
+---
+
+## 11. Scalability Strategy
+
+### 11.1 Current Scale Target
+{Expected users, requests/sec, data volume}
+
+### 11.2 Scaling Approach
+- **Horizontal Scaling:** {can add more app instances}
+- **Database Scaling:** {read replicas, sharding strategy}
+- **Caching:** {Redis for frequently accessed data}
+- **CDN:** {static assets}
+
+### 11.3 Future Considerations
+{What needs to happen if scale increases 10x, 100x?}
+
+---
+
+## 12. Testing Strategy
+
+### 12.1 Unit Testing
+- **Domain Layer:** Test business rules, entity behavior
+- **Application Layer:** Test use cases with mocked repositories
+- **Infrastructure Layer:** Integration tests with test database
+
+### 12.2 Integration Testing
+- API endpoint tests
+- Database integration tests
+- External service integration tests (with mocks)
+
+### 12.3 E2E Testing
+- Critical user journeys
+- Happy path + error scenarios
+
+---
+
+## 13. Deployment Architecture
+
+### 13.1 Infrastructure
+{Cloud provider, containers, orchestration}
+
+### 13.2 Environments
+- **Development:** Local development
+- **Staging:** Pre-production testing
+- **Production:** Live system
+
+### 13.3 CI/CD Pipeline
+{Build, test, deploy process}
+
+---
+
+## 14. Monitoring and Observability
+
+### 14.1 Logging
+- Structured logging (JSON)
+- Log levels (DEBUG, INFO, WARN, ERROR)
+- Correlation IDs for request tracking
+
+### 14.2 Metrics
+- Request latency
+- Error rates
+- Database query performance
+- Resource utilization
+
+### 14.3 Alerting
+{When to alert, who to alert, escalation}
+
+---
+
+## 15. Implementation Roadmap
+
+### Phase 1: Foundation (Week 1-2)
+- [ ] Setup project structure
+- [ ] Define domain entities
+- [ ] Create repository interfaces
+- [ ] Setup database migrations
+- [ ] Configure infrastructure
+
+### Phase 2: Core Features (Week 3-6)
+- [ ] Implement use cases
+- [ ] Implement repositories
+- [ ] Create API handlers
+- [ ] Implement authentication
+- [ ] Write tests
+
+### Phase 3: Integration (Week 7-8)
+- [ ] Integrate external services
+- [ ] Frontend integration
+- [ ] E2E testing
+- [ ] Performance optimization
+
+### Phase 4: Deployment (Week 9-10)
+- [ ] Setup CI/CD
+- [ ] Deploy to staging
+- [ ] Load testing
+- [ ] Deploy to production
+
+---
+
+## 16. Team and Responsibilities
+
+### 16.1 Team Structure
+- **Backend:** {developers}
+- **Frontend:** {developers}
+- **DevOps:** {engineers}
+- **QA:** {testers}
+
+### 16.2 Code Ownership
+{Who owns which components/layers}
+
+---
+
+## 17. References
+
+### 17.1 Documentation
+- Clean Architecture: https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html
+- Go Best Practices: {link}
+- GORM Documentation: {link}
+- Fiber Documentation: {link}
+
+### 17.2 Related Documents
+- Product Brief: `docs/product-brief.md`
+- API Documentation: `docs/api.md`
+- User Stories: `stories/`
+
+---
+
+## 18. Appendix
+
+### 18.1 Directory Structure
+```
+project/
+├── domain/                 # Domain layer
+│   ├── user.go
+│   ├── user_repository.go
+│   └── errors.go
+├── application/            # Application layer
+│   └── usecases/
+│       └── create_user.go
+├── infrastructure/         # Infrastructure layer
+│   ├── persistence/
+│   │   └── gorm_user_repository.go
+│   └── external/
+│       └── email_service.go
+├── presentation/           # Presentation layer
+│   ├── handlers/
+│   │   └── user_handler.go
+│   ├── dto/
+│   │   └── user_dto.go
+│   └── routes/
+│       └── routes.go
+├── migrations/             # Database migrations
+│   ├── 000001_create_users.up.sql
+│   └── 000001_create_users.down.sql
+└── docs/                   # Documentation
+    └── architecture.md     # This document
+```
+
+### 18.2 Technology Stack
+- **Backend:** Go {version}, Fiber {version}
+- **Database:** PostgreSQL {version}
+- **ORM:** GORM {version}
+- **Frontend:** Svelte 5, SvelteKit 2
+- **CSS:** Tailwind v4
+- **Testing:** Go testify, Vitest
+- **CI/CD:** {tool}
+- **Infrastructure:** {cloud provider}
+
+---
+
+**Document Version:** {version}
+**Last Updated:** {YYYY-MM-DD}
+**Next Review:** {YYYY-MM-DD}
+---
+
+@field_definitions
+project-name: "Name of the project"
+version: "Semantic version (e.g., 1.0.0)"
+architect-name: "Name of architect or team"
+base_url: "Base URL for API (e.g., https://api.example.com)"
+
+@validation_rules
+required_sections: [Executive Summary, Clean Architecture Layers, Component Architecture, Data Architecture, API Design, Data Flow, ADRs]
+optional_sections: [Security, Performance, Scalability, Testing, Deployment, Monitoring, Implementation Roadmap]
+
+@integration
+generated_by: architecture workflow
+consumed_by: [Implementation teams, dev-story workflow, code reviewers]
+format: Markdown with code blocks and diagrams
+
+@version_history
+2.0.0: Initial TOON template version with comprehensive Clean Architecture documentation

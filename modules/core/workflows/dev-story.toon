@@ -1,0 +1,1712 @@
+@specops/workflow
+version: 2.5.0
+id: dev-story
+name: Development Story Implementation
+category: development
+priority: CRITICAL
+
+@description
+Execute a user story by implementing tasks/subtasks, writing tests, validating, and updating context per acceptance criteria.
+
+**CRITICAL FIXES in v2.5.0:**
+- **FIXED:** Agent consultation now ENFORCED with explicit SlashCommand calls
+- **NEW:** Visual verification step with Chrome DevTools MCP (catches errors early)
+- **BLOCKING:** Console errors and network failures block workflow completion
+- **VALIDATION:** Critical agents (go-expert, svelte-expert, arch-enforcer) must respond
+
+**NEW in v2.4.0: Automatic Tech Spec Integration**
+- Automatically detects and uses story-TECH-SPEC.md when available
+- Copies exact Go structs, SQL migrations, and API contracts from spec
+- 80% faster implementation when tech spec exists
+- Maintains all quality gates (quality-gate, e2e-verification, security-audit)
+- Falls back to expert-driven generation if no tech spec
+
+**v2.5.0 Workflow Modes:**
+1. **spec_driven**: When story-XXX-TECH-SPEC.md exists → Use exact code from spec (FAST)
+2. **expert_driven**: When no tech spec → Generate from expert consultation (CURRENT)
+
+**What this workflow does:**
+1. Loads project and story context
+2. Checks for and loads technical specification
+3. **ENFORCED:** Consults expert agents (parallel execution with validation)
+4. Generates implementation plan
+5. Implements backend, frontend, database (using tech spec if available)
+6. **NEW:** Visual verification with Chrome DevTools (frontend changes only)
+7. Writes comprehensive tests
+8. Runs quality gate with auto-fix
+9. Runs E2E verification (BLOCKING - must pass to complete story)
+10. Conditionally triggers security audit (smart file pattern detection)
+11. Updates context and refreshes project state
+
+**Quality Standards:**
+- Clean Architecture compliance (4 layers: domain, application, infrastructure, presentation)
+- Quality score >= 85/100 required
+- E2E tests must pass (BLOCKING)
+- Security audit for sensitive files (auth, payments, database)
+- Test coverage >= 80%
+- Zero CRITICAL anti-patterns
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Experience Level
+  action: |
+    CHECK for user_level in .specops/config.toon
+
+    IF user_level exists:
+      SET current_user_level = config.user_level
+    ELSE:
+      # First time using SpecOps - detect from context
+      IF no_previous_stories AND no_git_commits:
+        SET current_user_level = "beginner"
+      ELIF few_commits AND simple_project:
+        SET current_user_level = "intermediate"
+      ELSE:
+        SET current_user_level = "advanced"
+
+    ACTIVATE explanation_mode based on level:
+      beginner → guided-mode (detailed explanations, analogies, educational content)
+      intermediate → balanced (concise with key insights)
+      advanced → minimal (just technical decisions and warnings)
+
+    LOG: "User level: {current_user_level}, Guided mode: {guided_mode_active}"
+
+  output: user_level, guided_mode_active
+  expert_support: guided-mode provides adaptive explanations throughout workflow
+
+step_1_load_project_context:
+  name: Load Project Context
+  action: |
+    RUN context-load workflow to load:
+    1. Project summary (.specops/context/project-summary.md)
+    2. Architecture state (.specops/context/architecture-state.md)
+    3. Feature context (.specops/context/feature-context.md)
+    4. Architecture Decision Records (.specops/context/decisions/*.md)
+    5. Current session state (.specops/context/session-state.md)
+    6. Technology stack and versions (install/config/versions.toon)
+
+    VERIFY critical files exist:
+    - Project initialized ✓
+    - Architecture defined ✓
+    - Docker services configured ✓
+
+    IF context incomplete:
+      WARN: "Missing context files. Run /architecture or /setup-wizard first."
+      ASK: "Continue anyway? (y/n)"
+
+  output: project_context
+  integration: Calls context-load.toon workflow
+  error_handling: Warn if context incomplete but allow continuation
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    message: |
+      "📚 Loading Project Context
+
+      Think of this like opening a book to where you left off. I'm reading all the
+      information about your project so I understand:
+
+      - **What you're building** (project summary)
+      - **How it's structured** (architecture)
+      - **What's already done** (feature context)
+      - **Past decisions** (ADRs - Architecture Decision Records)
+      - **Where we are now** (session state)
+
+      This helps me make consistent decisions that fit your project. 🧩
+
+      Context loaded successfully! ✅"
+
+step_2_load_story_context:
+  name: Load Story Context
+  action: |
+    # Story can come from work.toon or user input
+    IF work.toon exists:
+      READ work.toon
+      PARSE:
+        story_id: Required
+        title: Required
+        description: Required
+        acceptance_criteria: Required (Given/When/Then format)
+        story_points: Optional
+        epic_id: Optional
+        dependencies: Optional
+    ELSE:
+      ASK user: "Provide story ID or story details"
+      PARSE user input
+
+    VALIDATE story format:
+      CHECK acceptance_criteria contains "Given" AND "When" AND "Then"
+      CHECK title is descriptive
+      CHECK story_id follows convention (story-001, story-002, etc.)
+
+    EXTRACT technical requirements from acceptance criteria:
+      - Backend requirements (API, business logic)
+      - Frontend requirements (UI, user interactions)
+      - Database requirements (schema changes, migrations)
+      - Testing requirements (scenarios to cover)
+
+    SET story_scope = {backend, frontend, database, testing}
+
+  output: story_context, story_scope
+  validation: Ensure story has proper format and acceptance criteria
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    message: |
+      "📝 Understanding Your Story
+
+      I'm reading the story you want to implement. A story is like a recipe:
+
+      - **Title:** What we're making (e.g., 'User Registration')
+      - **Description:** Why we're making it
+      - **Acceptance Criteria:** How we know it's done (Given/When/Then)
+
+      **Acceptance Criteria Explained:**
+      - **Given** = Starting condition (e.g., 'Given I'm on the register page')
+      - **When** = User action (e.g., 'When I submit valid email and password')
+      - **Then** = Expected outcome (e.g., 'Then I see success message and am logged in')
+
+      These criteria become our checklist. Every one must pass! ✅"
+
+step_2b_load_tech_spec:
+  name: Load Technical Specification (If Available) 🆕 v2.4.0
+  action: |
+    # NEW STEP: Check for technical specification created by /story-tech-spec workflow
+
+    CONSTRUCT tech_spec_path = ".specops/context/stories/story-{story_id}-TECH-SPEC.md"
+
+    CHECK if tech_spec_path exists:
+
+    IF tech_spec exists:
+      LOG: "✅ Technical specification found! Using spec-driven mode."
+
+      READ tech_spec_path
+
+      PARSE and EXTRACT from tech spec:
+        1. **Implementation Approach** (step-by-step approach)
+        2. **Data Structures** (exact Go struct definitions)
+        3. **Database Schema** (exact SQL CREATE TABLE, ALTER TABLE, indexes)
+        4. **API Contracts** (exact request/response JSON with status codes)
+        5. **Business Logic** (validation rules, error handling)
+        6. **Repository Methods** (GORM queries and methods)
+        7. **Frontend Components** (Svelte component structure)
+        8. **Test Scenarios** (unit, integration, E2E tests to write)
+        9. **Security Considerations** (bcrypt cost, rate limiting, validation)
+        10. **Performance Optimizations** (indexes, eager loading, caching)
+
+      SET implementation_mode = "spec_driven"
+
+      DISPLAY to user:
+        "🚀 Spec-Driven Mode Activated
+
+        I found a detailed technical specification for this story!
+        This means I can implement the feature much faster by using the exact
+        code structures already defined in the spec.
+
+        **What I'll use from the spec:**
+        ✅ Go structs (domain entities)
+        ✅ SQL migrations (database schema)
+        ✅ API contracts (request/response formats)
+        ✅ Repository methods (GORM queries)
+        ✅ Validation rules (business logic)
+        ✅ Test scenarios (comprehensive coverage)
+
+        **What I'll still do:**
+        ✅ Consult expert agents for validation
+        ✅ Run quality gate (score >= 85)
+        ✅ Run E2E tests (BLOCKING)
+        ✅ Run security audit (if needed)
+
+        Estimated time: 5-10 minutes (80% faster than generating from scratch) ⚡"
+
+      VALIDATE tech spec completeness:
+        CHECK data_structures section exists
+        CHECK database_schema section exists
+        CHECK api_contracts section exists
+        WARN if any section missing but continue
+
+    ELSE:
+      LOG: "ℹ️ No technical specification found. Using expert-driven mode."
+
+      SET implementation_mode = "expert_driven"
+      SET tech_spec_data = null
+
+      DISPLAY to user:
+        "🤖 Expert-Driven Mode
+
+        No technical specification found for this story.
+        I'll generate the implementation by consulting expert agents.
+
+        **What I'll do:**
+        1. Consult go-expert, svelte-expert, postgres-expert, arch-enforcer
+        2. Generate implementation plan from expert recommendations
+        3. Implement backend, frontend, database, tests
+        4. Run quality gate and E2E tests
+
+        Estimated time: 15-30 minutes ⏱️
+
+        **Tip:** Run /story-tech-spec before /dev-story to enable spec-driven mode!"
+
+  output: implementation_mode, tech_spec_data
+  performance: |
+    Spec-driven mode reduces implementation time by ~80%:
+    - Expert-driven: 15-30 minutes (generation from scratch)
+    - Spec-driven: 5-10 minutes (copy from spec + validation)
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true AND implementation_mode == "spec_driven"
+    message: |
+      "🎯 What is a Technical Specification?
+
+      Think of it like IKEA assembly instructions. Instead of figuring out how
+      to build the furniture yourself, you have step-by-step instructions with
+      exact pieces to use.
+
+      **Without Tech Spec (Expert-Driven):**
+      - I ask experts: 'How should I build this?'
+      - Experts suggest patterns and approaches
+      - I generate code from scratch based on suggestions
+      - Takes longer but works for any story
+
+      **With Tech Spec (Spec-Driven):**
+      - Someone already wrote the 'assembly instructions'
+      - I have exact Go structs, SQL migrations, API formats
+      - I copy these exact structures and fill in the logic
+      - Much faster and more consistent
+
+      **Both modes maintain same quality:**
+      - Quality gate still runs (checks code quality)
+      - E2E tests still run (checks everything works)
+      - Security audit still runs (checks for vulnerabilities)
+
+      It's just faster because I don't have to 'design' - I 'implement' from a blueprint! 📐"
+
+step_3_expert_consultation:
+  name: Consult Expert Agents (Parallel Execution) 🔧 FIXED v2.5.0
+  action: |
+    # Expert role changes based on implementation_mode:
+    # - spec_driven: Experts VALIDATE tech spec and suggest improvements
+    # - expert_driven: Experts GENERATE recommendations from scratch
+
+    IF implementation_mode == "spec_driven":
+      expert_task = "VALIDATE technical specification and suggest improvements"
+      expert_context = tech_spec_data
+    ELSE:
+      expert_task = "GENERATE implementation recommendations"
+      expert_context = story_context
+
+    # ✅ FIXED v2.5.0: Explicit agent calls using SlashCommand (previously ambiguous "CONSULT")
+    EXECUTE in parallel (saves time - all at once):
+
+    1. EXECUTE SlashCommand("/specops:core:agents:go-expert")
+       PROVIDE CONTEXT:
+         - story_context: {story_context}
+         - tech_spec: {tech_spec_data}
+         - task: {expert_task}
+       REQUEST:
+         - Review backend approach (or validate tech spec)
+         - Suggest Go patterns and best practices
+         - Recommend error handling strategy
+         - Suggest GORM optimizations
+         - Identify potential issues
+       WAIT FOR: go_recommendations
+       TIMEOUT: 60 seconds
+       CRITICAL: true (must complete)
+
+    2. EXECUTE SlashCommand("/specops:core:agents:svelte-expert")
+       PROVIDE CONTEXT:
+         - story_context: {story_context}
+         - tech_spec: {tech_spec_data}
+         - task: {expert_task}
+       REQUEST:
+         - Review frontend approach (or validate tech spec)
+         - Suggest Svelte 5 patterns ($state, $derived, $effect)
+         - Recommend SSR vs CSR decisions
+         - Suggest state management approach
+         - Identify accessibility concerns
+         - DETECT anti-patterns (onMount for data loading, missing props, etc.)
+       WAIT FOR: svelte_recommendations
+       TIMEOUT: 60 seconds
+       CRITICAL: true (must complete)
+
+    3. EXECUTE SlashCommand("/specops:core:agents:postgres-expert")
+       PROVIDE CONTEXT:
+         - story_context: {story_context}
+         - tech_spec: {tech_spec_data}
+         - task: {expert_task}
+       REQUEST:
+         - Review database schema (or validate tech spec)
+         - Suggest indexes for performance
+         - Recommend transaction strategy
+         - Identify N+1 query risks
+         - Suggest constraints and defaults
+       WAIT FOR: postgres_recommendations
+       TIMEOUT: 60 seconds
+       CRITICAL: false (optional for non-database stories)
+
+    4. EXECUTE SlashCommand("/specops:core:agents:arch-enforcer")
+       PROVIDE CONTEXT:
+         - story_context: {story_context}
+         - tech_spec: {tech_spec_data}
+         - task: {expert_task}
+       REQUEST:
+         - Review layer separation (or validate tech spec)
+         - Enforce Clean Architecture rules
+         - Validate dependency directions
+         - Identify architecture violations
+         - Ensure repository pattern compliance
+       WAIT FOR: architecture_recommendations
+       TIMEOUT: 60 seconds
+       CRITICAL: true (MUST complete - blocks workflow if fails)
+
+    WAIT for all CRITICAL agents to respond (parallel execution)
+
+    VALIDATE agent responses:
+      IF go_expert_response is null OR svelte_expert_response is null OR arch_enforcer_response is null:
+        BLOCK workflow
+        DISPLAY: "❌ CRITICAL: Required agents did not respond. Cannot proceed safely."
+        SUGGEST: "Check agent configuration and retry"
+        EXIT workflow
+
+    AGGREGATE expert recommendations:
+      - Merge non-conflicting suggestions
+      - Resolve conflicts (arch-enforcer has final say on architecture)
+      - Prioritize CRITICAL recommendations
+      - Flag optional improvements
+
+    IF implementation_mode == "spec_driven":
+      DISPLAY: "✅ Experts validated the technical specification. {issues_count} improvements suggested."
+    ELSE:
+      DISPLAY: "✅ Expert consultation complete. Generating implementation plan..."
+
+  output: expert_recommendations_aggregated
+  performance: Parallel execution saves ~3-4 minutes vs sequential
+  timeout: 60 seconds per expert
+  conflict_resolution: arch-enforcer > go-expert > svelte-expert > postgres-expert
+  blocking: true if CRITICAL agents fail to respond
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    message: |
+      "👥 Consulting Expert Agents
+
+      Think of this like having a team of senior developers reviewing your approach.
+      Each expert specializes in one area:
+
+      **🔵 go-expert** - Backend Specialist
+      → Knows Go best practices, Fiber patterns, GORM optimizations
+      → Suggests how to structure your backend code
+      → Prevents common Go mistakes
+
+      **🟢 svelte-expert** - Frontend Specialist
+      → Knows Svelte 5 runes, SvelteKit features, Tailwind CSS
+      → Suggests how to build reactive UIs
+      → Ensures accessibility (WCAG compliance)
+
+      **🟣 postgres-expert** - Database Specialist
+      → Knows PostgreSQL, indexing, query optimization
+      → Suggests how to structure your database
+      → Prevents N+1 queries and performance issues
+
+      **🟡 arch-enforcer** - Architecture Police
+      → Enforces Clean Architecture rules
+      → Ensures layers don't violate dependencies
+      → Keeps your code organized and maintainable
+
+      All 4 experts work in parallel (at the same time) to save time! ⚡
+
+      This is like having 4 senior devs on your team, but they work for free! 😄"
+
+step_4_generate_implementation_plan:
+  name: Generate Implementation Plan
+  action: |
+    IF implementation_mode == "spec_driven":
+      # Use implementation approach from tech spec + expert improvements
+      READ tech_spec_data.implementation_approach
+      APPLY expert_recommendations_aggregated as refinements
+
+      CREATE plan from tech spec steps:
+        FOR each step in implementation_approach:
+          ADD to plan with:
+            - Step number and description (from tech spec)
+            - Files to create/modify (from tech spec)
+            - Code to write (from tech spec)
+            - Expert refinements (from consultation)
+
+      LOG: "Implementation plan generated from tech spec with expert refinements."
+
+    ELSE:
+      # Generate plan from scratch using expert recommendations
+      ANALYZE expert_recommendations_aggregated
+
+      IDENTIFY implementation tasks:
+        backend_tasks = extract from go_recommendations + architecture_recommendations
+        frontend_tasks = extract from svelte_recommendations
+        database_tasks = extract from postgres_recommendations
+        testing_tasks = synthesize from all recommendations
+
+      ORDER tasks by dependencies:
+        1. Database migrations (must run first - foundation)
+        2. Domain entities (no dependencies - core business logic)
+        3. Repository interfaces (depends on domain)
+        4. Repository implementations (depends on interfaces + database)
+        5. Use cases (depends on repositories)
+        6. Handlers (depends on use cases)
+        7. Frontend pages (depends on API endpoints)
+        8. Tests (depends on all implementations)
+
+      LOG: "Implementation plan generated from expert recommendations."
+
+    GENERATE detailed implementation plan:
+      - Task list with clear descriptions
+      - Files to create/modify for each task
+      - Dependencies between tasks
+      - Estimated complexity
+      - Code snippets to use (if spec_driven mode)
+
+    DISPLAY implementation plan to user for confirmation
+
+  output: implementation_plan
+  validation: Ensure plan covers all acceptance criteria
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true AND implementation_mode == "spec_driven"
+    message: |
+      "📋 Implementation Plan (Spec-Driven)
+
+      I'm creating a step-by-step plan from the technical specification.
+      Think of this like a checklist for building IKEA furniture:
+
+      **Step 1: Database** (Build the foundation)
+      → Run SQL migration from tech spec
+      → Creates tables, indexes, constraints
+
+      **Step 2: Domain** (Define the pieces)
+      → Copy Go structs from tech spec
+      → Core business entities with validation
+
+      **Step 3: Repository** (Storage instructions)
+      → Copy repository methods from tech spec
+      → How to save/load data with GORM
+
+      **Step 4-7:** Use cases, handlers, frontend, tests
+
+      Each step has:
+      ✅ Exact code to write (from tech spec)
+      ✅ Files to create (from tech spec)
+      ✅ Expert improvements (from consultation)
+
+      It's like following a recipe instead of improvising! 🍳"
+
+step_5_implement_backend:
+  name: Implement Backend Code
+  action: |
+    FOR each backend_task in implementation_plan.backend_tasks:
+
+      IDENTIFY layer:
+        IF task involves entity OR business rules → domain layer
+        IF task involves use case OR orchestration → application layer
+        IF task involves database OR external service → infrastructure layer
+        IF task involves HTTP OR presentation → presentation layer
+
+      IF implementation_mode == "spec_driven":
+        # Copy code from tech spec
+        EXTRACT code from tech_spec_data for this task
+
+        APPLY expert refinements:
+          - Add suggested error handling from go-expert
+          - Add suggested validations from go-expert
+          - Add suggested optimizations from postgres-expert
+
+        CREATE/MODIFY file with code from spec + refinements
+
+        ADD imports and package declarations
+        ADD comprehensive comments
+
+      ELSE:
+        # Generate code from expert recommendations
+        APPLY go-expert patterns
+        APPLY architecture rules from arch-enforcer
+
+        GENERATE code following:
+          - Clean Architecture layer rules
+          - Go best practices (error handling, naming conventions)
+          - GORM best practices (if repository layer)
+          - Fiber best practices (if handler layer)
+
+        CREATE/MODIFY file with generated code
+
+      VALIDATE:
+        CHECK layer compliance (arch-enforcer rules)
+        CHECK no circular dependencies
+        CHECK proper error handling (never ignore errors)
+        CHECK security (no SQL injection, no hardcoded secrets)
+
+      LOG: "Created/modified {file_path} in {layer} layer"
+
+  output: backend_files_created
+  validation: Architecture compliance, security checks
+
+  performance_note: |
+    Spec-driven mode: ~60% faster (copy + refine vs generate from scratch)
+    Expert-driven mode: More time but ensures best practices
+
+step_6_implement_frontend:
+  name: Implement Frontend Code
+  action: |
+    FOR each frontend_task in implementation_plan.frontend_tasks:
+
+      IF implementation_mode == "spec_driven":
+        # Copy code from tech spec
+        EXTRACT frontend code from tech_spec_data for this task
+
+        APPLY svelte-expert refinements:
+          - Add suggested accessibility improvements
+          - Add suggested state management patterns
+          - Add suggested error handling
+
+        CREATE/MODIFY Svelte components with code from spec + refinements
+
+      ELSE:
+        # Generate code from expert recommendations
+        APPLY svelte-expert patterns
+
+        GENERATE code following:
+          - Svelte 5 runes ($state, $derived, $effect)
+          - SvelteKit conventions (routes, form actions, load functions)
+          - Tailwind CSS v4 utility classes
+          - Accessibility (ARIA labels, keyboard navigation, WCAG AA)
+          - Progressive enhancement (works without JS)
+
+        CREATE/MODIFY Svelte components with generated code
+
+      VALIDATE:
+        CHECK Svelte 5 syntax (no $: reactive statements, use runes)
+        CHECK accessibility (WCAG AA compliance)
+        CHECK form actions for progressive enhancement
+        CHECK error handling and loading states
+
+      LOG: "Created/modified {file_path}"
+
+  output: frontend_files_created
+  validation: Svelte 5 compliance, accessibility
+
+step_6a_visual_verification:
+  name: Visual Verification with Chrome DevTools (Frontend Changes Only) 🆕 v2.5.0
+  condition: frontend_files_created.length > 0 OR frontend_files_modified.length > 0
+  action: |
+    # 🆕 NEW STEP v2.5.0: Mandatory visual verification for frontend changes
+    # This step BLOCKS workflow if critical issues detected (console errors, network failures)
+
+    DISPLAY: "🔍 Visual Verification with Chrome DevTools
+
+    Verifying frontend implementation visually before proceeding..."
+
+    # 1. Ensure application is running
+    CHECK Docker services are up:
+      EXECUTE: docker-compose ps
+      VERIFY: frontend and backend containers are running
+
+      IF containers not running:
+        DISPLAY: "Starting Docker containers..."
+        EXECUTE: docker-compose up -d
+        WAIT: 10 seconds for services to start
+
+    # 2. Open application in Chrome using MCP
+    DISPLAY: "Opening application in Chrome..."
+
+    EXECUTE MCP: mcp__chrome_devtools__navigate
+    PARAMETERS:
+      url: "http://localhost:3000" (or configured frontend URL)
+
+    WAIT: 3 seconds for page load
+
+    # 3. Manual visual inspection checklist
+    DISPLAY: "📋 Manual Visual Inspection Checklist:
+
+    Please verify the following in the browser window:
+
+    ✅ Page loads without blank screens
+    ✅ No visual layout errors (overlapping elements, broken styling)
+    ✅ Forms render correctly (all fields visible)
+    ✅ Buttons and interactive elements are clickable
+    ✅ Navigation works (if applicable)
+    ✅ Data displays correctly (if fetching from API)
+    ✅ Loading states appear appropriately
+    ✅ Error messages display when expected
+
+    Take a moment to interact with the feature you just implemented."
+
+    # 4. Automated checks using Chrome DevTools MCP
+    DISPLAY: "Running automated DevTools checks..."
+
+    # 4a. CHECK Console for errors
+    EXECUTE MCP: mcp__chrome_devtools__get_console_logs
+    FILTER: level == "error" OR level == "warning"
+
+    console_errors = filter_by_level("error")
+    console_warnings = filter_by_level("warning")
+
+    IF console_errors.length > 0:
+      DISPLAY: "❌ Console Errors Detected:
+
+      {list_console_errors_with_details}
+
+      These errors will cause the app to malfunction.
+      Common errors:
+      - ReferenceError: Variable not defined (missing props, imports)
+      - TypeError: Cannot read property (null/undefined issues)
+      - SyntaxError: Invalid code
+
+      Fix these errors before proceeding."
+
+      BLOCK workflow
+      EXIT step
+
+    IF console_warnings.length > 0:
+      DISPLAY: "⚠️ Console Warnings ({console_warnings.length}):
+
+      {list_first_5_warnings}
+
+      Warnings don't block the workflow, but consider fixing them for better code quality."
+
+    # 4b. CHECK Network requests
+    EXECUTE MCP: mcp__chrome_devtools__get_network_activity
+    FILTER: status >= 400 OR status == 0
+
+    failed_requests = filter_failed_requests()
+
+    IF failed_requests.length > 0:
+      DISPLAY: "❌ Network Request Failures:
+
+      {list_failed_requests_with_status_codes}
+
+      Common issues:
+      - 404 Not Found: API endpoint doesn't exist (check backend routes)
+      - 500 Internal Server Error: Backend crashed (check server logs)
+      - 0 (Failed): CORS issue or server not running
+
+      The frontend cannot communicate with the backend properly.
+      Fix these API issues before proceeding."
+
+      BLOCK workflow
+      EXIT step
+
+    # 4c. CHECK Performance metrics (WARNING only, not blocking)
+    EXECUTE MCP: mcp__chrome_devtools__get_performance_metrics
+
+    lcp = performance_metrics.largest_contentful_paint
+    fid = performance_metrics.first_input_delay
+    cls = performance_metrics.cumulative_layout_shift
+
+    IF lcp > 4000:  # 4 seconds
+      DISPLAY: "⚠️ Performance Warning:
+      Largest Contentful Paint: {lcp}ms (> 4s is slow)
+
+      Consider optimizing:
+      - Reduce bundle size
+      - Optimize images
+      - Use lazy loading
+
+      This is a warning only - workflow will continue."
+
+    # 4d. TAKE Screenshot for documentation
+    EXECUTE MCP: mcp__chrome_devtools__take_screenshot
+    SAVE TO: .specops/context/screenshots/story-{story_id}-{timestamp}.png
+
+    DISPLAY: "📸 Screenshot saved for documentation"
+
+    # 5. Final confirmation
+    ASK USER: "Visual verification complete. Did the feature work as expected? (y/n)"
+
+    IF user_response == "n":
+      DISPLAY: "Please describe what didn't work as expected."
+      COLLECT: user_feedback
+
+      DISPLAY: "❌ Visual verification failed based on user feedback:
+      {user_feedback}
+
+      Please fix the issues and re-run the workflow."
+
+      BLOCK workflow
+      EXIT step
+
+    DISPLAY: "✅ Visual Verification Passed
+
+    Summary:
+    ✅ No console errors
+    ✅ No network failures
+    ✅ Performance acceptable
+    ✅ User confirmed feature works
+
+    Safe to proceed with database and testing steps."
+
+  output: visual_verification_report, screenshot_path
+  blocking: true if console errors OR network failures OR user feedback negative
+  integration: Uses Chrome DevTools MCP server
+  prerequisites: Chrome DevTools MCP server configured, Docker services running
+  performance_impact: Adds ~2-3 minutes to workflow but catches critical issues early
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    message: |
+      "👀 Visual Verification - Why This Step Matters
+
+      This is like test-driving a car after building it. Unit tests check individual
+      parts (engine, brakes), but visual verification checks if you can actually drive.
+
+      **What we're checking:**
+
+      1. **Console Errors** (JavaScript errors)
+         → Like warning lights on a car dashboard
+         → If there are errors, the app is broken even if it looks fine
+         → Common: missing props, undefined variables, syntax errors
+
+      2. **Network Failures** (API communication)
+         → Like checking if the car can receive radio signals
+         → If API calls fail, frontend can't talk to backend
+         → Common: wrong URL, server crashed, CORS issues
+
+      3. **Performance** (how fast it loads)
+         → Like checking acceleration time
+         → Slow apps frustrate users
+         → Warning only - doesn't block workflow
+
+      4. **Visual Check** (does it look right?)
+         → Like checking for dents and scratches
+         → Sometimes things look wrong even if code is 'correct'
+         → You need human eyes to catch layout issues
+
+      **Why this prevents bugs:**
+      → Catches issues BEFORE writing tests (saves time)
+      → Catches visual issues tests can't detect
+      → Catches integration issues (frontend + backend working together)
+
+      **Real example from today:**
+      We implemented a todo app and skipped this step. Later discovered:
+      - Console error: 'children is not defined' (Svelte 5 prop issue)
+      - Used onMount anti-pattern (bad for SSR)
+
+      If we had done visual verification, we would have caught these immediately! 🛡️
+
+      This step takes 2-3 minutes but saves 10-20 minutes of debugging later."
+
+step_7_implement_database:
+  name: Implement Database Migrations
+  action: |
+    FOR each database_task in implementation_plan.database_tasks:
+
+      IF implementation_mode == "spec_driven":
+        # Copy SQL from tech spec
+        EXTRACT SQL migrations from tech_spec_data.database_schema
+
+        APPLY postgres-expert refinements:
+          - Add suggested indexes (performance)
+          - Add suggested constraints (data integrity)
+          - Add suggested defaults (convenience)
+
+        CREATE migration files:
+          - migrations/{timestamp}_{description}.up.sql (from spec + refinements)
+          - migrations/{timestamp}_{description}.down.sql (rollback)
+
+      ELSE:
+        # Generate SQL from expert recommendations
+        APPLY postgres-expert recommendations
+
+        GENERATE migration SQL following:
+          - PostgreSQL 17.2 syntax
+          - Proper constraints (NOT NULL, UNIQUE, CHECK)
+          - Indexes on foreign keys and frequently queried columns
+          - UUIDs for primary keys (gen_random_uuid())
+          - Timestamps (created_at, updated_at)
+
+        CREATE migration files (up and down)
+
+      VALIDATE:
+        CHECK SQL syntax is valid PostgreSQL 17.2
+        CHECK indexes on foreign keys
+        CHECK rollback migration (down.sql) works
+        CHECK no data loss on rollback (for ALTER TABLE)
+
+      LOG: "Created migration {migration_file}"
+
+  output: migration_files_created
+  validation: SQL syntax, rollback safety
+
+step_8_implement_tests:
+  name: Implement Tests (Unit + Integration)
+  action: |
+    # Generate comprehensive tests covering all acceptance criteria
+
+    IF implementation_mode == "spec_driven":
+      # Use test scenarios from tech spec
+      EXTRACT test_scenarios from tech_spec_data
+
+      FOR each scenario in test_scenarios:
+        GENERATE test code from scenario
+        APPLY expert testing recommendations
+
+    ELSE:
+      # Generate test scenarios from acceptance criteria
+      FOR each acceptance_criterion in story_context.acceptance_criteria:
+        PARSE Given/When/Then
+        GENERATE test scenario
+
+    BACKEND TESTS (Go):
+
+    1. Unit tests for domain entities:
+       - Test validation rules
+       - Test business logic
+       - Test error cases
+       - File: domain/{entity}_test.go
+       - Framework: Go testing package
+
+    2. Unit tests for use cases:
+       - Test happy path
+       - Test edge cases
+       - Test error handling
+       - Mock repository dependencies
+       - File: application/usecases/{usecase}_test.go
+       - Framework: Go testing + testify/mock
+
+    3. Integration tests for repositories:
+       - Test against real PostgreSQL (testcontainers)
+       - Test CRUD operations
+       - Test queries and indexes
+       - File: infrastructure/persistence/{repo}_test.go
+       - Framework: Go testing + testcontainers
+
+    4. Integration tests for handlers:
+       - Test HTTP endpoints
+       - Test request/response formats
+       - Test status codes
+       - Test authentication (if applicable)
+       - File: presentation/handlers/{handler}_test.go
+       - Framework: Go testing + httptest
+
+    FRONTEND TESTS (TypeScript):
+
+    1. Component tests:
+       - Test rendering
+       - Test user interactions
+       - Test form submission
+       - Test error states
+       - File: routes/{path}/+page.test.ts
+       - Framework: Vitest + @testing-library/svelte
+
+    TARGET: >= 80% code coverage
+
+    LOG: "Created {test_count} test files with {test_case_count} test cases"
+
+  output: test_files_created, test_coverage_estimate
+  quality_target: >= 80% coverage
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    message: |
+      "🧪 Writing Tests
+
+      Tests are like safety nets for your code. They automatically check if
+      everything works as expected.
+
+      **Types of Tests:**
+
+      **1. Unit Tests** (Test individual pieces)
+      → Like testing a single LEGO brick
+      → Fast, isolated, test one function at a time
+      → Example: Test if password hashing works
+
+      **2. Integration Tests** (Test pieces working together)
+      → Like testing if LEGO bricks connect properly
+      → Test database queries, API calls
+      → Example: Test if user registration saves to database
+
+      **3. E2E Tests** (Test the whole app) - Coming next!
+      → Like testing the completed LEGO castle
+      → Test real user scenarios in a browser
+      → Example: Fill registration form, submit, verify login works
+
+      **Why we test:**
+      ✅ Catch bugs before users do
+      ✅ Safe refactoring (change code confidently)
+      ✅ Living documentation (tests show how code should work)
+      ✅ Prevent regressions (old bugs don't come back)
+
+      **Our target:** 80% code coverage (80% of your code is tested)
+
+      Professional teams ALWAYS write tests. You're doing it right! ✨"
+
+step_9_quality_gate:
+  name: Run Quality Gate (Code Review + Auto-Fix)
+  action: |
+    RUN quality-gate workflow:
+
+    1. EXECUTE parallel expert reviews:
+       - go-expert: Review backend code for anti-patterns
+       - svelte-expert: Review frontend code for anti-patterns
+       - postgres-expert: Review database schema and queries
+       - arch-enforcer: Validate Clean Architecture compliance
+
+    2. AGGREGATE review results:
+       - Collect all issues found by experts
+       - Categorize by severity (CRITICAL, HIGH, MEDIUM, LOW)
+       - Calculate quality score (0-100)
+
+    3. AUTO-FIX eligible issues:
+       - Import organization (goimports)
+       - Code formatting (gofmt, prettier)
+       - Simple violations (unused variables, etc.)
+       - Logging: Track all auto-fixes applied
+
+    4. CALCULATE final quality score:
+       score = 100 - (critical × 20) - (high × 10) - (medium × 5) - (low × 2)
+
+       quality_rating:
+         >= 90: EXCELLENT ✨
+         85-89: GOOD ✅
+         70-84: ACCEPTABLE ⚠️
+         < 70: NEEDS WORK ❌
+
+    5. BLOCKING conditions:
+       IF quality_score < 85:
+         REPORT issues to user
+         SUGGEST fixes
+         BLOCK story completion until issues resolved
+
+       IF critical_issues > 0:
+         REPORT critical issues
+         BLOCK story completion (cannot proceed with CRITICAL issues)
+
+    DISPLAY quality report with:
+      - Quality score
+      - Issues found (by severity)
+      - Auto-fixes applied
+      - Remaining issues requiring manual fix
+      - Next steps
+
+  output: quality_gate_report, quality_score, auto_fixes_applied
+  blocking: true if quality_score < 85 OR critical_issues > 0
+  integration: Calls quality-gate.toon workflow
+  min_score: 85
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_quality_gate: |
+      "🔍 Running Quality Gate (Code Review)
+
+      Think of this like a teacher grading your homework before you submit it.
+
+      **What we're checking:**
+
+      ✅ **Anti-patterns** - Common mistakes to avoid
+         Example: Ignoring errors, using SELECT *, circular dependencies
+
+      ✅ **Best practices** - Professional coding standards
+         Example: Proper error handling, meaningful names, comments
+
+      ✅ **Architecture compliance** - Following Clean Architecture rules
+         Example: Domain doesn't depend on infrastructure
+
+      ✅ **Security** - No vulnerabilities
+         Example: Passwords hashed, SQL injection prevented
+
+      ✅ **Performance** - No obvious bottlenecks
+         Example: Indexes on foreign keys, no N+1 queries
+
+      **Scoring system:**
+      - CRITICAL issue: -20 points (must fix)
+      - HIGH issue: -10 points (should fix)
+      - MEDIUM issue: -5 points (recommended fix)
+      - LOW issue: -2 points (optional fix)
+
+      **Passing grade:** 85/100 or higher ✅
+
+      **Auto-fixes:** I'll automatically fix simple issues like formatting! 🤖"
+
+    after_quality_gate_pass:
+      condition: quality_score >= 90
+      message: |
+        "✅ Quality Gate: EXCELLENT (Score: {quality_score}/100)
+
+        🎉 Outstanding work! Your code meets professional quality standards.
+
+        The experts found no critical issues. You're ready for the next step!"
+
+    after_quality_gate_good:
+      condition: quality_score >= 85 AND quality_score < 90
+      message: |
+        "✅ Quality Gate: GOOD (Score: {quality_score}/100)
+
+        ⚠️ Good work, but there are some improvements needed.
+        I found {major_issues_count} issues that should be fixed.
+        Don't worry - I'll help you fix them! Most can be auto-fixed."
+
+    after_quality_gate_fail:
+      condition: quality_score < 85
+      message: |
+        "❌ Quality Gate: NEEDS WORK (Score: {quality_score}/100)
+
+        The code needs more work before it's production-ready.
+        I found {critical_issues_count} critical issues that must be fixed.
+        This is normal when learning - let me guide you through the fixes.
+
+        {list_issues_in_plain_english_with_analogies}
+
+        Next: Fix the issues above and re-run the quality gate 🔧"
+
+step_10_e2e_verification:
+  name: Run E2E Verification (REQUIRED)
+  action: |
+    RUN e2e-verification workflow:
+    1. Ensure Docker services running
+    2. Run E2E tests with Playwright
+    3. Validate routes, console errors, network
+    4. Check performance metrics
+    5. Check accessibility (WCAG)
+    6. Generate E2E report
+    7. BLOCK completion if tests fail
+  output: e2e_report
+  error_handling: BLOCK story completion if E2E fails
+  integration: Uses e2e-verification.toon workflow
+  critical: Cannot mark story complete if E2E tests fail
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_e2e: |
+      "🧪 Running End-to-End (E2E) Tests
+
+      This is the MOST important test! We're going to test your entire app like a real user would.
+
+      **What is E2E testing?**
+      E2E = End-to-End. We test the complete flow from start to finish:
+      1. Open the browser (like a user would)
+      2. Click buttons and fill forms (like a user would)
+      3. Verify everything works (database, API, UI - all together)
+
+      Think of it like test-driving a car. Unit tests check individual parts
+      (engine, brakes, lights), but E2E tests check if you can actually drive
+      from point A to point B.
+
+      **What we're checking:**
+
+      ✅ **Routes work** - All pages load without errors
+      ✅ **Forms work** - Users can submit data successfully
+      ✅ **API works** - Frontend can talk to backend
+      ✅ **Database works** - Data is saved and retrieved correctly
+      ✅ **UI works** - Buttons, links, everything clickable
+      ✅ **No console errors** - No JavaScript errors
+      ✅ **Performance** - Pages load fast enough
+      ✅ **Accessibility** - Screen readers work (WCAG compliance)
+
+      **Why this matters:**
+      Unit tests might pass, but the feature could still be broken in production.
+      E2E tests catch integration issues (when parts don't work together).
+
+      This is a BLOCKING test - if it fails, we can't mark the story complete.
+      That's a good thing! Better to catch issues now than in production. 🛡️
+
+      This test takes ~3-5 minutes and uses Playwright. ⏱️"
+
+    after_e2e_pass: |
+      "✅ E2E Tests Passed!
+
+      🎉 Your feature works end-to-end! Here's what we verified:
+
+      ✅ All routes load successfully
+      ✅ Forms submit and save data correctly
+      ✅ API calls work (frontend ↔ backend)
+      ✅ Database operations succeed
+      ✅ No console errors or warnings
+      ✅ Performance is acceptable (LCP < 2.5s)
+      ✅ Accessibility checks passed (WCAG AA)
+
+      **What this means:**
+      Your feature is production-ready! A real user could use it right now
+      without encountering errors. This is the gold standard. 🏆
+
+      Next: Updating context and generating summary 📝"
+
+    after_e2e_fail: |
+      "❌ E2E Tests Failed
+
+      Some end-to-end tests didn't pass. Let me help you understand what went wrong:
+
+      {list_failed_tests_with_explanations}
+
+      Example explanation:
+      ❌ **Test: User can register with valid email**
+         What happened: Form submission returned 500 error
+         What this means: The backend crashed when processing the registration
+         Likely cause: Database connection issue or validation error
+         How to debug: Check server logs, verify database is running
+
+      **Don't worry!** E2E test failures are common and easy to fix.
+      They usually reveal integration issues we didn't catch in unit tests.
+
+      **Next steps:**
+      1. Review the error details above
+      2. Fix the identified issues
+      3. Re-run E2E tests
+      4. Repeat until all tests pass
+
+      Remember: This blocking test prevents broken code from reaching users. 🛡️"
+
+step_11_update_context:
+  name: Update Context Files (Context Management)
+  action: |
+    Update context based on implementation:
+    1. UPDATE session-state.md:
+       - Files created/modified
+       - Decisions made during implementation
+       - Questions answered
+    2. UPDATE feature-context.md:
+       - Progress percentage
+       - Implementation state checkboxes
+       - Files added to structure
+       - Open questions resolved
+    3. FLAG decisions for ADRs:
+       - If major decision made, create draft ADR
+    4. PREPARE for context-refresh at completion
+  output: context_updated
+  integration: Updates files in .specops/context/
+
+step_11a_guided_learning_summary:
+  name: Provide Educational Learning Summary (if guided mode active)
+  condition: guided_mode_active == true
+  action: |
+    guided-mode provides educational summary of what was implemented:
+
+    "🎓 What You Just Built - Learning Summary
+
+    Congratulations! You just implemented a complete feature. Let me break down
+    what you created and what you learned:
+
+    **📁 Files Created:**
+    {list_each_file_with_plain_english_explanation}
+
+    Example:
+    - `domain/user.go`
+      → This is your **User entity** (the core business object)
+      → It lives in the domain layer (innermost circle of Clean Architecture)
+      → Contains business logic like password hashing
+      → Has NO dependencies on frameworks (pure Go)
+
+    - `application/usecases/create_user.go`
+      → This is your **use case** (application-specific business rule)
+      → Orchestrates the user creation process
+      → Uses the repository to save data
+      → Lives in the application layer
+
+    - `infrastructure/persistence/user_repository.go`
+      → This is your **repository implementation**
+      → Talks to the database using GORM
+      → Implements the interface defined in domain
+      → Lives in the infrastructure layer (outermost)
+
+    - `presentation/handlers/user_handler.go`
+      → This is your **HTTP handler** (controller)
+      → Receives HTTP requests from users
+      → Calls the use case to do the work
+      → Returns HTTP responses
+      → Lives in the presentation layer
+
+    - `routes/register/+page.svelte`
+      → This is your **Svelte component** (the UI)
+      → Shows the registration form to users
+      → Uses $state() for reactive form state
+      → Uses form actions for server communication
+
+    - `routes/register/+page.server.ts`
+      → This is your **form action** (server-side handler)
+      → Processes the form submission
+      → Validates input on the server
+      → Calls your Go API
+      → Progressive enhancement (works without JS)
+
+    **🏛️ Architecture Patterns You Applied:**
+
+    1. **Clean Architecture (Hexagonal Architecture)**
+       What it means: Your code is organized in layers like an onion
+       Why it matters: Easy to change database/framework without touching business logic
+       Analogy: Like separating the engine, transmission, and body of a car
+
+    2. **Repository Pattern**
+       What it means: Data access is hidden behind an interface
+       Why it matters: You can switch from PostgreSQL to MongoDB easily
+       Analogy: Like using a remote control - you don't care how it works inside
+
+    3. **Use Case Pattern**
+       What it means: Each user action = one use case
+       Why it matters: Business logic is isolated and testable
+       Analogy: Like a recipe - all steps for one dish in one place
+
+    4. **Dependency Injection**
+       What it means: Dependencies are passed in, not created inside
+       Why it matters: Makes testing easy (you can inject mocks)
+       Analogy: Like bringing your own tools instead of building them each time
+
+    **✅ Best Practices You Followed:**
+
+    🎉 **Error Handling**
+    → You checked every error explicitly (Go best practice)
+    → You used custom domain errors (better than generic errors)
+    → You returned meaningful error messages
+
+    🎉 **Security**
+    → You hashed passwords with bcrypt (cost >= 12)
+    → You validated input on both client and server
+    → You used parameterized queries (prevents SQL injection)
+
+    🎉 **Performance**
+    → You indexed foreign keys (faster queries)
+    → You avoided N+1 queries (used eager loading)
+    → You used transactions for atomic operations
+
+    🎉 **Testing**
+    → You wrote unit tests for use cases
+    → You wrote component tests for UI
+    → You achieved {test_coverage}% coverage
+
+    🎉 **Modern Patterns**
+    → You used Svelte 5 runes ($state, $derived)
+    → You used SvelteKit form actions (progressive enhancement)
+    → You used Fiber v3 features
+    → You used GORM best practices
+
+    **📚 What You Learned:**
+
+    1. **Clean Architecture in Practice**
+       You now understand how to separate concerns into layers.
+       This makes your code more maintainable and testable.
+
+    2. **Full-Stack Development Flow**
+       You saw how data flows: Database → Repository → Use Case → Handler → API → SvelteKit → User
+       Each layer has a specific responsibility.
+
+    3. **Test-Driven Development (TDD)**
+       You wrote tests alongside code, catching issues early.
+       This is how professional teams work.
+
+    4. **Quality-First Mindset**
+       You ran quality gates and E2E tests before considering the feature done.
+       This prevents bugs from reaching users.
+
+    **🚀 Next Steps for Your Learning Journey:**
+
+    - **Read the ADRs** (Architecture Decision Records) to understand why we made certain choices
+    - **Explore the expert recommendations** saved in the decision log
+    - **Try modifying the feature** to add a new field or validation
+    - **Review the tests** to understand what scenarios we're covering
+
+    **💡 Pro Tips:**
+
+    → When you add a new feature, follow this same pattern
+    → Always start with the domain (entities and interfaces)
+    → Write tests early, not as an afterthought
+    → Ask the experts when you're unsure (run expert consultation workflows)
+
+    **🏆 Achievement Unlocked:**
+    You just implemented a production-ready feature following industry best practices!
+    Many developers don't learn Clean Architecture until years into their career.
+    You're ahead of the curve. Keep building! 💪"
+
+  transformation_examples:
+    file_types:
+      "domain/*.go": "Business entity (core logic, no dependencies)"
+      "application/usecases/*.go": "Use case (application-specific business rule)"
+      "infrastructure/persistence/*.go": "Repository (database access)"
+      "presentation/handlers/*.go": "HTTP handler (receives requests)"
+      "routes/**/*.svelte": "Svelte component (user interface)"
+      "routes/**/*.server.ts": "SvelteKit form action (server-side handler)"
+      "migrations/*.sql": "Database migration (schema changes)"
+      "*_test.go": "Go unit test (backend testing)"
+      "*.test.ts": "Vitest test (frontend testing)"
+
+    architecture_concepts_explained:
+      "Clean Architecture": "Code organized in layers (domain → application → infrastructure → presentation)"
+      "Repository Pattern": "Data access hidden behind interface (easy to swap databases)"
+      "Use Case Pattern": "One class per user action (organized business logic)"
+      "Dependency Injection": "Pass dependencies in constructor (makes testing easy)"
+      "Domain-Driven Design": "Business logic in domain entities (not scattered everywhere)"
+
+  output: guided_learning_summary
+  expert_support: guided-mode translates technical implementation into learning moments
+
+step_11b_conditional_security_audit:
+  name: Conditional Security Audit (Smart Trigger) 🆕 OPTIMIZATION v2.3.0
+  action: |
+    DETECT if security audit is needed by analyzing changed files:
+
+    1. GET list of files created/modified in this story:
+       - From implementation.files_created
+       - From implementation.files_modified
+
+    2. DEFINE security-sensitive file patterns:
+       security_triggers:
+         authentication:
+           - "**/*auth*.go"
+           - "**/*login*.go"
+           - "**/*register*.go"
+           - "**/*jwt*.go"
+           - "**/*session*.go"
+         payment:
+           - "**/*payment*.go"
+           - "**/*billing*.go"
+           - "**/*transaction*.go"
+           - "**/*checkout*.go"
+         database:
+           - "migrations/*.sql"
+           - "**/*repository*.go"
+           - "**/persistence/*.go"
+         security:
+           - "**/*crypto*.go"
+           - "**/*hash*.go"
+           - "**/*encrypt*.go"
+           - "**/*security*.go"
+         api_endpoints:
+           - "presentation/handlers/*.go"
+           - "routes/**/+server.ts"
+
+    3. CHECK for matches:
+       sensitive_files_changed = false
+       triggered_by = []
+
+       FOR each changed_file:
+         FOR each category, patterns in security_triggers:
+           IF changed_file MATCHES any pattern:
+             sensitive_files_changed = true
+             triggered_by.append(category)
+
+    4. IF sensitive_files_changed == true:
+
+       DISPLAY: "🔒 Security Audit Triggered
+
+       Detected changes in security-sensitive files:
+       Category: {triggered_by}
+       Files: {list_of_sensitive_files}
+
+       Running comprehensive security audit...⏱️"
+
+       RUN security-audit workflow:
+       - OWASP Top 10 scan
+       - Dependency vulnerabilities
+       - Secret detection
+       - Backend security audit
+       - Frontend security audit
+       - Database security audit
+       - Infrastructure security
+       - Compliance check
+
+       WAIT for security_audit_report
+
+       IF security_audit_report.critical_issues > 0:
+         BLOCK story completion
+         DISPLAY: "❌ CRITICAL security issues found. Must be fixed before proceeding."
+
+       ELIF security_audit_report.high_issues > 0:
+         WARN user
+         DISPLAY: "⚠️ HIGH severity security issues found. Review recommended."
+
+       ELSE:
+         DISPLAY: "✅ Security audit passed. No critical issues found."
+
+    ELSE:
+       LOG: "⏭️ Security audit skipped (no sensitive files changed)"
+       security_audit_report = null
+
+  smart_trigger_rules:
+    authentication_changes: Always trigger (auth is critical)
+    payment_changes: Always trigger (PCI compliance)
+    database_changes: Always trigger (SQL injection risk)
+    security_changes: Always trigger (obvious)
+    api_endpoints: Always trigger (attack surface)
+    frontend_only: Skip (covered by quality gate)
+    minor_refactoring: Skip (no security impact)
+
+  performance_improvement: |
+    Saves 1-2 minutes on non-security-related stories by skipping unnecessary audits.
+    Only runs when actually needed (estimated 30% of stories).
+
+  output: security_audit_report (or null if not triggered)
+  integration: Calls security-audit.toon workflow conditionally
+  blocking: true if CRITICAL security issues found
+
+step_12_generate_summary:
+  name: Generate Implementation Summary
+  action: |
+    Create summary report:
+    1. Files created/modified
+    2. Expert decisions applied
+    3. Auto-fixes applied
+    4. Quality score
+    5. E2E test results
+    6. Security audit results (if triggered)
+    7. Context files updated
+    8. Next steps (if any issues remain)
+    9. **NEW v2.4.0:** Implementation mode used (spec_driven or expert_driven)
+    10. **NEW v2.4.0:** Time saved (if spec_driven mode)
+
+  output: implementation_summary
+  format: Markdown with sections
+
+step_13_refresh_context:
+  name: Refresh Project Context (Context Management)
+  condition: story_completed_successfully
+  action: |
+    RUN context-refresh workflow:
+    1. Update project-summary.md (feature status)
+    2. Update architecture-state.md (if architecture changed)
+    3. Create/update ADRs for decisions made
+    4. Update feature-context.md (mark complete if done)
+    5. Generate refresh report
+    6. Archive session-state.md
+  output: context_refreshed
+  integration: Uses context-refresh.toon workflow
+  timing: Only run on successful completion
+
+@success_criteria
+all_acceptance_criteria_met: Verify all story acceptance criteria are implemented
+quality_score_passing: Quality score >= 85/100
+no_critical_issues: Zero CRITICAL anti-patterns remaining
+tests_passing: All generated tests pass
+e2e_tests_passing: All E2E tests pass (BLOCKING - NEW)
+architecture_compliant: No architecture rule violations
+context_updated: Feature context and session state updated (NEW)
+context_fresh: Context refreshed after completion (NEW)
+tech_spec_utilized: Technical specification used if available (NEW v2.4.0)
+
+@error_handling
+expert_timeout:
+  action: Continue with available expert responses
+  log: Log which experts timed out
+
+quality_gate_failure:
+  action: Report issues, suggest fixes, wait for human intervention
+  block_merge: true if CRITICAL issues
+
+implementation_error:
+  action: Log error, rollback partial changes, report to user
+  retry: false
+
+tech_spec_missing:
+  action: Fall back to expert_driven mode (NEW v2.4.0)
+  impact: Slower but still functional
+
+tech_spec_incomplete:
+  action: Use available sections, fill gaps with expert consultation (NEW v2.4.0)
+  warn_user: true
+
+@performance
+parallel_execution:
+  expert_consultation: true (step 3)
+  code_generation: false (sequential by dependencies)
+  quality_reviews: true (step 9)
+
+caching:
+  expert_knowledge_base: Pre-loaded in memory
+  project_config: Cached after first load
+
+timeout:
+  total_workflow: 600 seconds (10 minutes)
+  expert_consultation: 60 seconds per expert
+  quality_gate: 120 seconds
+
+performance_optimization_v2_4_0:
+  spec_driven_mode: |
+    - Implementation time: 5-10 minutes (vs 15-30 minutes expert_driven)
+    - Time savings: ~80% reduction
+    - Code quality: Same (all quality gates maintained)
+    - Use case: When story-TECH-SPEC.md exists
+
+@logging
+decision_logs:
+  - Expert recommendations with reasoning
+  - Conflict resolutions
+  - Pattern choices
+  - Implementation decisions
+  - Implementation mode selected (NEW v2.4.0)
+  - Tech spec sections used (NEW v2.4.0)
+
+action_logs:
+  - Files created/modified
+  - Auto-fixes applied
+  - Quality scores
+  - Test results
+
+@example_execution
+input: |
+  Story: Add user registration feature
+  Acceptance Criteria:
+  - User can register with email and password
+  - Password must be hashed with bcrypt
+  - Send welcome email after registration
+  - Return JWT token on success
+
+spec_driven_mode_example:
+  tech_spec_exists: true
+  tech_spec_path: ".specops/context/stories/story-001-TECH-SPEC.md"
+
+  extracted_from_spec:
+    data_structures: |
+      type User struct {
+          ID        uuid.UUID `json:"id" gorm:"primaryKey;type:uuid;default:gen_random_uuid()"`
+          Email     string    `json:"email" gorm:"uniqueIndex;not null" validate:"required,email"`
+          Password  string    `json:"-" gorm:"not null"`
+          CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+      }
+
+    database_schema: |
+      CREATE TABLE IF NOT EXISTS users (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          email VARCHAR(255) UNIQUE NOT NULL,
+          password VARCHAR(255) NOT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX idx_users_email ON users(email);
+
+    api_contracts: |
+      POST /api/auth/register
+      Request: {"email": "user@example.com", "password": "SecurePassword123!"}
+      Success (201): {"success": true, "data": {"id": "uuid", "email": "..."}}
+      Error (400): {"success": false, "error": "Invalid email format"}
+
+  expert_validation_result:
+    go_expert:
+      - ✅ Struct design looks good
+      - ✅ Password field properly excluded from JSON (json:"-")
+      - 💡 SUGGESTION: Add password strength validation
+
+    postgres_expert:
+      - ✅ Schema design is solid
+      - ✅ Index on email is correct
+      - 💡 SUGGESTION: Add index on created_at for sorting
+
+  implementation_result:
+    mode: spec_driven
+    time_taken: 7 minutes
+    time_saved: 18 minutes (72% faster)
+    files_created: 8 files (same as expert_driven)
+    quality_score: 92/100 (same quality)
+    e2e_tests: PASSED ✅
+
+expert_driven_mode_example:
+  tech_spec_exists: false
+
+  expert_consultation_result:
+    go_expert:
+      - Use repository pattern for UserRepository
+      - Use use case CreateUserUseCase
+      - Hash password with bcrypt (cost >= 12)
+      - Send email in goroutine (async)
+      - Return custom domain errors
+
+    svelte_expert:
+      - Use form actions in +page.server.ts
+      - Progressive enhancement (works without JS)
+      - Client-side validation + server-side validation
+      - Use $state() for form errors
+      - Redirect to /dashboard on success
+
+    postgres_expert:
+      - Create users table with UUID primary key
+      - Add unique index on email
+      - Add NOT NULL constraints
+      - Include timestamps
+
+    arch_enforcer:
+      - Define UserRepository interface in domain
+      - Implement in infrastructure/persistence
+      - CreateUserUseCase in application/usecases
+      - UserHandler in presentation/handlers
+
+  implementation_result:
+    mode: expert_driven
+    time_taken: 25 minutes
+    backend_files:
+      - domain/user.go (entity with NewUser constructor)
+      - domain/user_repository.go (interface)
+      - domain/errors.go (ErrUserAlreadyExists)
+      - application/usecases/create_user.go (use case)
+      - infrastructure/persistence/user_repository.go (implementation)
+      - presentation/handlers/user_handler.go (Fiber handler)
+
+    frontend_files:
+      - routes/register/+page.svelte (registration form)
+      - routes/register/+page.server.ts (form action)
+
+    database_files:
+      - migrations/000001_create_users.up.sql
+      - migrations/000001_create_users.down.sql
+
+    test_files:
+      - application/usecases/create_user_test.go
+      - routes/register/+page.test.ts
+
+    quality_score: 92/100
+    auto_fixes_applied: 3 (minor issues)
+    status: SUCCESS
+
+@integration_with_other_workflows
+story_tech_spec: NEW v2.4.0 - Automatically uses output from /story-tech-spec workflow
+context_load: Automatically called in step 1
+quality_gate: Automatically called in step 9
+e2e_verification: Automatically called in step 10 (BLOCKING)
+context_refresh: Automatically called in step 13 after completion
+code_review: Can be called manually after implementation
+architecture: Can be called if major architectural changes needed
+
+@recommended_workflow_sequence
+1. /product-brief - Define what you want to build
+2. /architecture - Design technical architecture
+3. /create-epics - Break product into epics
+4. /create-stories - Break epics into user stories
+5. /sprint-planning - Organize stories into sprint
+6. /story-context - Prepare story context (files, data flow)
+7. /story-tech-spec - Create technical specification (RECOMMENDED for automation)
+8. /validate-sprint - Validate sprint readiness (DoR checklist)
+9. /dev-story - Implement the story (THIS WORKFLOW) ⚡ 80% faster with tech spec!
+10. /code-review - Optional additional review
+11. Repeat 9-10 for each story in sprint
+
+@version_history
+2.5.0 (2025-11-19): CRITICAL FIXES - Enforced agent consultation and visual verification
+  * FIXED: step_3_expert_consultation - Replaced ambiguous "CONSULT" with explicit SlashCommand calls
+  * NEW: step_6a_visual_verification - Mandatory visual verification with Chrome DevTools MCP
+  * BLOCKING: Console errors and network failures now block workflow completion
+  * VALIDATION: Agent responses validated (blocks if critical agents fail)
+  * AUTOMATION: Automated checks (console logs, network activity, performance metrics)
+  * VISUAL: Screenshot capture for documentation
+  * USER CONFIRMATION: Manual verification checklist before proceeding
+  * PREVENTS: Svelte prop errors, onMount anti-patterns, API failures caught early
+  * IMPACT: Adds 2-3 minutes but saves 10-20 minutes of debugging
+  * RATIONALE: Fixes workflow gaps that allowed broken code to reach E2E testing
+2.4.0 (2025-11-18): Added automatic tech spec integration (AUTOMATION)
+  * NEW: step_2b_load_tech_spec - Automatically detect and use technical specification
+  * MODES: spec_driven (use tech spec) vs expert_driven (generate from scratch)
+  * PERFORMANCE: 80% faster implementation when tech spec exists (5-10 min vs 15-30 min)
+  * QUALITY: Maintains all quality gates (quality-gate, e2e, security-audit)
+  * FLEXIBILITY: Falls back to expert_driven if no tech spec available
+  * USE CASE: Run /story-tech-spec before /dev-story for maximum automation
+2.3.0 (2025-11-18): Added conditional security audit triggers (OPTIMIZATION)
+  * NEW: step_11b_conditional_security_audit with smart file pattern detection
+  * AUTO-TRIGGER: Security audit only when auth/payment/database/security files changed
+  * PERFORMANCE: Saves 1-2 minutes per story by skipping unnecessary audits (~70% of stories)
+  * BLOCKING: Critical security issues block story completion
+  * PATTERNS: Detects auth, payment, database, security, API endpoint changes
+2.2.0: Added guided-mode integration with adaptive explanations for beginners, intermediate, and advanced users
+2.1.0: Added Context Management integration (context-load, context-refresh) and mandatory E2E verification
+2.0.0: Initial TOON version, parallel expert consultation
+1.x: Legacy BMAD version (deprecated)
+
+@metadata
+author: SpecOps Team
+last_updated: 2025-11-19
+reviewed_by: Claude + Wili
+status: production
+complexity: high
+estimated_time_expert_driven: 17-33 minutes (+2-3 min for visual verification)
+estimated_time_spec_driven: 7-13 minutes (+2-3 min for visual verification)
+time_savings_with_spec: 80% (v2.4.0)
+visual_verification_overhead: 2-3 minutes (v2.5.0)
+bugs_prevented_by_visual_verification: Console errors, network failures, anti-patterns
+critical_fixes_in_v2_5_0: Agent enforcement, visual verification

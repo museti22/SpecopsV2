@@ -1,0 +1,140 @@
+@specops/config
+version: 2.0.0
+engine: specops-v2
+format: toon
+
+@project
+name: EOWORK
+type: fullstack_web_app
+architecture: clean_architecture
+stack: go+svelte+postgresql
+
+@user
+name: Wili
+language: Spanish
+output_language: Spanish
+timezone: Europe/Madrid
+
+@stack
+backend:
+  language: go
+  version: 1.21+
+  framework: fiber
+  framework_version: v2.52.0+
+  orm: gorm
+  orm_version: v1.25.0+
+  architecture: clean_architecture
+  layers: [domain, application, infrastructure, presentation]
+
+frontend:
+  language: svelte
+  version: 5.0+
+  framework: sveltekit
+  framework_version: 2.0+
+  runes: [state, derived, effect, props, bindable]
+  styling: tailwind
+  styling_version: 4.0+
+  build_tool: vite
+  test_framework: vitest
+
+database:
+  engine: postgresql
+  version: 15+
+  orm: gorm
+  migrations: golang-migrate/migrate
+
+@agents
+enabled: [go-expert, svelte-expert, postgres-expert, arch-enforcer]
+auto_consult: true
+parallel_mode: true
+decision_logging: true
+
+experts:
+  go_expert:
+    id: go-expert
+    priority: CRITICAL
+    knowledge_base: knowledge-base/go
+    auto_fix: true
+
+  svelte_expert:
+    id: svelte-expert
+    priority: CRITICAL
+    knowledge_base: knowledge-base/svelte
+    auto_fix: true
+
+  postgres_expert:
+    id: postgres-expert
+    priority: HIGH
+    knowledge_base: knowledge-base/postgres
+    auto_fix: true
+
+  arch_enforcer:
+    id: arch-enforcer
+    priority: CRITICAL
+    knowledge_base: knowledge-base/architecture
+    auto_fix: false
+
+@workflows
+enabled: [dev-story, quality-gate, product-brief, architecture, code-review]
+
+dev_story:
+  expert_consultation: parallel
+  quality_gate: mandatory
+  auto_fix: enabled
+
+quality_gate:
+  min_score: 85
+  strict_mode: true
+  expert_reviewers: all
+  parallel_reviews: true
+
+code_review:
+  experts: [go-expert, svelte-expert, postgres-expert, arch-enforcer]
+  anti_pattern_detection: enabled
+  auto_fix_suggestions: enabled
+  severity_levels: [CRITICAL, MAJOR, MINOR]
+
+@quality
+strict_mode: true
+min_quality_score: 85
+auto_fix_enabled: true
+anti_pattern_detection: enabled
+performance_checks: enabled
+security_checks: enabled
+accessibility_checks: enabled
+
+severity_thresholds:
+  CRITICAL: block_merge
+  MAJOR: warning
+  MINOR: info
+
+@paths
+root: B:\EONEXUS\EOWORK
+specops: specops-v2
+knowledge_base: specops-v2/knowledge-base
+agents: specops-v2/agents
+workflows: specops-v2/workflows
+templates: specops-v2/templates
+output: docs
+
+@features
+expert_auto_consult: true
+parallel_agent_execution: true
+decision_engine: enabled
+pattern_recommendation: enabled
+anti_pattern_auto_fix: true
+knowledge_base_versioning: true
+sync_md_to_toon: false
+
+@logging
+level: info
+structured: true
+decision_logs: enabled
+expert_recommendations: enabled
+auto_fix_actions: enabled
+
+@performance
+token_optimization: aggressive
+toon_format_priority: true
+parallel_processing: enabled
+cache_knowledge_base: true

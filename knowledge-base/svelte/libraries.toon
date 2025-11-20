@@ -1,0 +1,114 @@
+@toon/knowledge-base
+version: 1.0
+language: svelte
+framework: svelte5+sveltekit
+category: libraries
+expert: svelte-expert
+stack: svelte5+sveltekit+tailwindv4
+last_updated: 2025-11-18
+
+# Vetted Svelte/SvelteKit Libraries for SpecOps Stack
+
+@library[name=svelte, version=5.0.0+, category=framework, priority=REQUIRED]
+import: svelte
+why: Reactive framework with runes ($state, $derived, $effect), compiler-based, minimal runtime
+usage: let count = $state(0); let doubled = $derived(count * 2)
+best_practices: Use runes for reactivity; prefer $derived over manual updates; cleanup in $effect return
+
+@library[name=sveltekit, version=2.0.0+, category=meta_framework, priority=REQUIRED]
+import: @sveltejs/kit
+why: Full-stack framework, SSR/SSG/CSR, file-based routing, form actions, load functions
+usage: export const load = async ({ fetch }) => { return { data } }; export const actions = { default: async ({ request }) => {...} }
+best_practices: Use .server.ts for server-only; progressive enhancement; throw redirect/error
+
+@library[name=tailwindcss, version=4.0.0+, category=styling, priority=REQUIRED]
+import: tailwindcss
+why: Utility-first CSS, minimal bundle size with v4, JIT compilation, responsive design
+usage: <button class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded">Click</button>
+best_practices: Use @apply sparingly; prefer utility classes; responsive with md:/lg: prefixes
+
+@library[name=vite, version=5.0.0+, category=build_tool, priority=REQUIRED]
+import: vite
+why: Fast dev server, HMR, optimized builds, SvelteKit's default bundler
+usage: Built into SvelteKit, configured via vite.config.ts
+best_practices: Use vite preview for production testing; optimize deps; env vars with import.meta.env
+
+@library[name=vitest, version=1.0.0+, category=testing, priority=REQUIRED]
+import: vitest
+why: Vite-native testing, fast, compatible with Jest API, HMR for tests
+usage: import { test, expect } from 'vitest'; test('adds', () => { expect(1+1).toBe(2) })
+best_practices: Use describe blocks; mock with vi.mock; coverage with c8
+
+@library[name=testing-library-svelte, version=4.0.0+, category=testing, priority=REQUIRED]
+import: @testing-library/svelte
+why: User-centric testing, queries by role/text, fireEvent, Svelte 5 compatible
+usage: const { getByText } = render(Component); await fireEvent.click(getByText('Click'))
+best_practices: Query by role/text not test IDs; user-centric assertions; cleanup automatic
+
+@library[name=zod, version=3.22.0+, category=validation, priority=RECOMMENDED]
+import: zod
+why: TypeScript-first schema validation, type inference, composable, runtime safety
+usage: const schema = z.object({ email: z.string().email() }); schema.parse(data)
+best_practices: Share schemas between client/server; use .safeParse for user input; type inference
+
+@library[name=sveltekit-superforms, version=2.0.0+, category=forms, priority=RECOMMENDED]
+import: sveltekit-superforms
+why: Type-safe forms, Zod integration, progressive enhancement, validation, error handling
+usage: const { form, errors } = superForm(data.form); <input bind:value={$form.email} />
+best_practices: Use with Zod; server-side validation; progressive enhancement; handle errors
+
+@library[name=svelte-french-toast, version=1.2.0+, category=ui, priority=RECOMMENDED]
+import: svelte-french-toast
+why: Lightweight toast notifications, Svelte-native, customizable, accessible
+usage: import { toast } from 'svelte-french-toast'; toast.success('Saved!')
+best_practices: Use for user feedback; dismiss on route change; accessible ARIA
+
+@library[name=lucide-svelte, version=0.300.0+, category=icons, priority=RECOMMENDED]
+import: lucide-svelte
+why: Beautiful icons, tree-shakeable, Svelte components, consistent design
+usage: import { User, ChevronRight } from 'lucide-svelte'; <User size={24} />
+best_practices: Import only used icons; set size/color via props; accessible with aria-label
+
+@library[name=date-fns, version=3.0.0+, category=utility, priority=RECOMMENDED]
+import: date-fns
+why: Modular date utilities, tree-shakeable, immutable, TypeScript support
+usage: import { format, addDays } from 'date-fns'; format(new Date(), 'yyyy-MM-dd')
+best_practices: Import only needed functions; use with timezone (date-fns-tz); immutable
+
+@library[name=nanoid, version=5.0.0+, category=utility, priority=OPTIONAL]
+import: nanoid
+why: Tiny, secure, URL-friendly unique ID generator
+usage: import { nanoid } from 'nanoid'; const id = nanoid()
+best_practices: Use for client-side IDs; URL-safe; customizable alphabet
+
+@library[name=clsx, version=2.1.0+, category=utility, priority=OPTIONAL]
+import: clsx
+why: Tiny utility for constructing className strings conditionally
+usage: import { clsx } from 'clsx'; <div class={clsx('btn', { active: isActive })} />
+best_practices: Combine with Tailwind; conditional classes; merge with twMerge for conflicts
+
+@library[name=sveltekit-flash-message, version=2.0.0+, category=user_experience, priority=OPTIONAL]
+import: sveltekit-flash-message
+why: Flash messages after form submission/redirect, type-safe
+usage: Load in hooks, display in layout, set in actions
+best_practices: Use for post-redirect feedback; clear on route change
+
+@avoid[name=svelte-spa-router, reason=use SvelteKit routing instead]
+@avoid[name=svelte-store, reason=use Svelte 5 runes ($state, $derived) for local state]
+@avoid[name=moment.js, reason=use date-fns instead (smaller, immutable)]
+@avoid[name=lodash, reason=use native JS methods or specific utilities]
+
+@stack_summary
+framework: svelte 5.0.0+ (with runes)
+meta_framework: @sveltejs/kit 2.0.0+
+styling: tailwindcss 4.0.0+
+build: vite 5.0.0+
+testing: vitest 1.0.0+ + @testing-library/svelte 4.0.0+
+validation: zod 3.22.0+
+forms: sveltekit-superforms 2.0.0+
+notifications: svelte-french-toast 1.2.0+
+icons: lucide-svelte 0.300.0+
+dates: date-fns 3.0.0+
+ids: nanoid 5.0.0+ [optional]
+classnames: clsx 2.1.0+ [optional]
+flash_messages: sveltekit-flash-message 2.0.0+ [optional]

@@ -1,0 +1,1210 @@
+# Sprint Planning Workflow - SpecOps v2
+# Break story backlog into time-boxed sprints with capacity planning
+
+@specops/workflow
+version: 1.0.0
+id: sprint-planning
+name: Sprint Planning
+category: planning
+priority: HIGH
+status: stable
+
+@description
+Organize user stories from the product backlog into time-boxed sprints with clear goals,
+capacity planning, and commitment. This workflow helps teams plan realistic sprints by
+considering team velocity, story points, dependencies, and risks.
+
+Key Features:
+- Sprint duration selection (1-2 weeks typical)
+- Sprint goal definition (focused, achievable)
+- Team capacity calculation based on velocity
+- Story selection from backlog (prioritized)
+- Risk and dependency identification
+- Sprint commitment and validation
+- Sprint document generation
+
+Output: sprints/sprint-XXX.md with committed stories, goals, risks, and capacity plan
+
+@trigger
+event: after_create_stories
+command: /sprint-planning
+manual: true
+
+@inputs
+
+required:
+  - stories/BACKLOG.md (product backlog with all stories)
+  - epics/*.md (epic context for understanding)
+
+optional:
+  - .specops/velocity.json (historical velocity data)
+  - sprints/sprint-*.md (previous sprint documents for velocity reference)
+
+context:
+  - user_level: beginner|intermediate|expert
+  - team_size: number of developers
+  - sprint_duration_preference: 1|2 weeks
+  - velocity_history: available|not_available
+
+@outputs
+
+primary:
+  - sprints/sprint-XXX.md (sprint plan document)
+
+secondary:
+  - .specops/velocity.json (updated velocity tracking)
+  - stories/BACKLOG.md (updated with story status: To Do → In Sprint XXX)
+
+artifacts:
+  - Sprint goal (1-2 sentence focus)
+  - Committed stories list with points
+  - Team capacity vs commitment comparison
+  - Risk register
+  - Dependency map
+  - Definition of Ready checklist
+
+@expert_integration
+
+experts_available:
+  - guided-mode: Beginner explanations and step-by-step guidance
+  - pm (product manager): Sprint goal clarity and business value
+  - sm (scrum master): Sprint planning best practices and capacity
+  - dev: Technical feasibility and estimation validation
+  - arch-enforcer: Architecture dependency validation
+
+consultation_triggers:
+  - guided_mode_active: Explain sprint concepts, capacity planning
+  - first_sprint: Extra guidance for initial velocity estimation
+  - capacity_mismatch: When commitment > capacity (overcommit warning)
+  - complex_dependencies: When story dependencies cross sprint boundaries
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  description: Detect if user is beginner to activate educational explanations
+  action: |
+    CHECK user experience level (first time vs returning)
+    IF first sprint planning session → SET guided_mode = true
+    IF user explicitly requests guidance → SET guided_mode = true
+    IF .specops/velocity.json missing → SET first_sprint = true
+
+    OUTPUT guided mode status
+  outputs:
+    - guided_mode_active: boolean
+    - first_sprint: boolean
+  error_handling: Default to guided_mode = true if uncertain
+
+step_1_validate_backlog:
+  name: Validate Product Backlog Exists
+  description: Ensure backlog exists and contains stories ready for planning
+  action: |
+    CHECK stories/BACKLOG.md exists
+    IF NOT exist → ERROR "No backlog found. Run /create-stories first."
+
+    READ backlog
+    COUNT stories with status "To Do"
+    IF count == 0 → ERROR "No stories available. All stories already assigned."
+
+    EXTRACT story list with:
+      - Story ID
+      - Title
+      - Priority (Must/Should/Could)
+      - Story points
+      - Epic
+      - Status
+
+    FILTER only "To Do" stories (available for sprint)
+    SORT by priority (Must → Should → Could)
+
+    OUTPUT available stories count
+  outputs:
+    - available_stories: list of story objects
+    - total_story_points_available: sum
+  error_handling: Provide clear next steps if backlog missing
+
+step_2_explain_sprint_planning:
+  name: Explain Sprint Planning Concept (If Guided Mode Active)
+  description: Educational section for beginners
+  condition: guided_mode_active == true
+  action: |
+    CONSULT guided-mode agent with context:
+      - Topic: Sprint planning fundamentals
+      - Key concepts: sprint, sprint goal, velocity, capacity, commitment
+
+    DISPLAY explanation:
+
+    ═══════════════════════════════════════════════════════════
+    📚 SPRINT PLANNING 101
+    ═══════════════════════════════════════════════════════════
+
+    **What is a Sprint?**
+    A sprint is a time-boxed period (typically 1-2 weeks) where your
+    team commits to completing a specific set of user stories. At the
+    end, you should have working, tested, deployable features.
+
+    **What is a Sprint Goal?**
+    A 1-2 sentence description of what you want to achieve. Good goals:
+      ✅ "Enable users to register and log in securely"
+      ❌ "Complete 20 story points" (too vague)
+
+    **What is Velocity?**
+    The number of story points your team completes per sprint on average.
+    Example: If you completed 15, 18, 16 points in last 3 sprints,
+    velocity ≈ 16 points/sprint.
+
+    **What is Capacity?**
+    The total story points your team can realistically complete this sprint,
+    based on velocity and team availability.
+
+    **What is Commitment?**
+    The stories (and their total points) your team commits to completing
+    this sprint. Should be ≤ capacity.
+
+    **Sprint Planning Process:**
+    1. Define sprint duration (1-2 weeks)
+    2. Define sprint goal (what we want to achieve)
+    3. Calculate team capacity (based on velocity)
+    4. Select stories from backlog (prioritized)
+    5. Validate commitment ≤ capacity
+    6. Identify risks and dependencies
+    7. Create sprint document
+
+    ═══════════════════════════════════════════════════════════
+
+    ASK: "Ready to plan your sprint? (yes/no)"
+    IF no → OFFER detailed article link, WAIT for user
+  outputs:
+    - user_ready: boolean
+
+step_3_determine_sprint_number:
+  name: Determine Next Sprint Number
+  description: Calculate sprint number based on existing sprints
+  action: |
+    LIST all files in sprints/ directory
+    IF directory not exists → CREATE sprints/ directory
+
+    FIND all sprint-*.md files
+    EXTRACT sprint numbers from filenames
+    CALCULATE next_sprint_number = max(sprint_numbers) + 1
+    IF no sprints exist → next_sprint_number = 1
+
+    OUTPUT next sprint number
+  outputs:
+    - sprint_number: integer (e.g., 1, 2, 3)
+  error_handling: Default to 1 if cannot determine
+
+step_4_define_sprint_duration:
+  name: Define Sprint Duration
+  description: Set sprint time-box (1-2 weeks typical)
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "Most teams use 1-2 week sprints:
+       • 1 week: Faster feedback, more frequent releases
+       • 2 weeks: More time for complex features, less overhead
+
+       Recommendation for beginners: Start with 2 weeks"
+
+    ASK: "What sprint duration? (1 week / 2 weeks)"
+    READ user input
+    VALIDATE input is 1 or 2
+
+    CALCULATE sprint dates:
+      start_date = today
+      end_date = today + (duration * 7 days)
+
+    DISPLAY:
+    "Sprint {sprint_number} Duration: {start_date} to {end_date} ({duration} weeks)"
+  outputs:
+    - sprint_duration_weeks: 1 or 2
+    - sprint_start_date: YYYY-MM-DD
+    - sprint_end_date: YYYY-MM-DD
+  error_handling: Default to 2 weeks if invalid input
+
+step_5_define_sprint_goal:
+  name: Define Sprint Goal
+  description: Create focused, achievable sprint goal (1-2 sentences)
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "A good sprint goal:
+       ✅ Is focused (1-2 features max)
+       ✅ Delivers user value
+       ✅ Is achievable in one sprint
+       ✅ Guides story selection
+
+       Examples:
+       • 'Enable users to register and authenticate securely'
+       • 'Allow users to create and track expenses'
+       • 'Generate monthly expense reports with charts'"
+
+    # Suggest goal based on top-priority stories
+    ANALYZE top 5 Must-Have stories from backlog
+    GROUP by epic
+    IDENTIFY most common epic theme
+
+    GENERATE suggested goal based on epic theme
+
+    CONSULT pm agent with:
+      - Epic context
+      - Top priority stories
+      - Request: Generate 2-3 sprint goal options
+
+    DISPLAY suggested goals
+    ASK: "Choose a sprint goal (1/2/3) or enter custom goal:"
+    READ user input
+    VALIDATE goal is 1-3 sentences
+
+    OUTPUT sprint goal
+  outputs:
+    - sprint_goal: string (1-2 sentences)
+  error_handling: Allow custom goal if suggestions not suitable
+
+step_6_calculate_team_capacity:
+  name: Calculate Team Capacity
+  description: Estimate team capacity based on velocity and availability
+  action: |
+    # Check for historical velocity data
+    IF .specops/velocity.json exists:
+      READ velocity history
+      CALCULATE average_velocity = mean(last_3_sprints.completed_points)
+      SET capacity_method = "velocity_based"
+    ELSE:
+      SET first_sprint = true
+      SET capacity_method = "estimation_based"
+
+    IF first_sprint:
+      IF guided_mode_active:
+        DISPLAY:
+        "📊 FIRST SPRINT - VELOCITY ESTIMATION
+
+        Since this is your first sprint, we don't have historical velocity.
+        Let's estimate based on your team:
+
+        Typical velocity per developer per week:
+        • Junior: 3-5 story points
+        • Mid-level: 5-8 story points
+        • Senior: 8-13 story points
+
+        For a team of 2 mid-level devs, 2-week sprint:
+        Capacity ≈ 2 devs × 6.5 points × 2 weeks = 26 points
+
+        Note: First sprint velocity is often 60-70% of estimate.
+        Recommendation: Be conservative!"
+
+      ASK: "How many developers on your team?"
+      READ team_size
+
+      ASK: "Average developer level? (junior/mid/senior)"
+      READ dev_level
+
+      MAP dev_level to points_per_week:
+        junior → 4 points/week
+        mid → 6.5 points/week
+        senior → 10 points/week
+
+      CALCULATE estimated_capacity = team_size × points_per_week × sprint_duration_weeks
+      APPLY first_sprint_factor = 0.65
+      SET capacity = estimated_capacity × first_sprint_factor
+
+      DISPLAY:
+      "Estimated capacity: {estimated_capacity} points
+       First sprint adjustment (65%): {capacity} points
+
+       💡 We'll track actual velocity and improve estimates over time."
+
+    ELSE:
+      # Use historical velocity
+      DISPLAY:
+      "Historical Velocity (last 3 sprints):
+       • Sprint {N-2}: {points} points
+       • Sprint {N-1}: {points} points
+       • Sprint {N}: {points} points
+
+       Average: {average_velocity} points"
+
+      ASK: "Any team changes or holidays affecting capacity? (yes/no)"
+      READ capacity_adjustment_needed
+
+      IF capacity_adjustment_needed:
+        ASK: "Capacity adjustment % (e.g., -20 for 20% reduced):"
+        READ adjustment_percent
+        SET capacity = average_velocity × (1 + adjustment_percent/100)
+      ELSE:
+        SET capacity = average_velocity
+
+      DISPLAY: "Sprint {sprint_number} Capacity: {capacity} points"
+
+    CONSULT sm agent to validate capacity calculation
+
+    OUTPUT capacity
+  outputs:
+    - team_capacity_points: number
+    - capacity_method: "velocity_based" | "estimation_based"
+    - team_size: number (optional)
+  error_handling: Default to conservative 10 points if cannot determine
+
+step_7_select_stories:
+  name: Select Stories from Backlog
+  description: Choose stories to commit to sprint based on priority and capacity
+  action: |
+    DISPLAY:
+    "════════════════════════════════════════════════════════════
+    📋 STORY SELECTION
+    ════════════════════════════════════════════════════════════
+
+    Sprint Goal: {sprint_goal}
+    Team Capacity: {team_capacity_points} points
+    Available Stories: {available_stories.length}
+
+    "
+
+    # Filter stories aligned with sprint goal
+    IF guided_mode_active:
+      DISPLAY: "Filtering stories that align with sprint goal..."
+
+    ANALYZE each story:
+      CALCULATE alignment_score with sprint_goal (0-1)
+      IF alignment_score > 0.3 → ADD to aligned_stories
+
+    SORT aligned_stories by:
+      1. Priority (Must → Should → Could)
+      2. Alignment score (high → low)
+      3. Dependencies (unblocked first)
+
+    # Display story selection table
+    DISPLAY table:
+
+    | # | ID | Story | Epic | Priority | Points | Total |
+    |---|----|----|------|----------|--------|-------|
+    | 1 | 001 | User Registration | Auth | Must | 5 | 5 |
+    | 2 | 002 | User Login | Auth | Must | 5 | 10 |
+    | 3 | 003 | Password Reset | Auth | Should | 3 | 13 |
+    ...
+
+    HIGHLIGHT when cumulative points approach capacity
+
+    IF guided_mode_active:
+      DISPLAY:
+      "💡 Tips:
+       • Start with Must-Have stories aligned with goal
+       • Don't exceed capacity (risk of not finishing)
+       • Leave 10-20% buffer for unexpected work
+       • Consider dependencies (don't block yourself)"
+
+    # Interactive story selection
+    SET selected_stories = []
+    SET committed_points = 0
+
+    LOOP:
+      ASK: "Select story number (or 'done' when finished):"
+      READ input
+
+      IF input == 'done' → BREAK
+
+      VALIDATE story number exists
+      GET story = available_stories[input]
+
+      # Check capacity
+      IF committed_points + story.points > team_capacity_points:
+        WARN:
+        "⚠️  Adding this story would exceed capacity!
+         Committed: {committed_points} points
+         Capacity: {team_capacity_points} points
+         This story: {story.points} points
+         Total would be: {committed_points + story.points} points
+
+         Overcommitting risks not finishing the sprint.
+         Are you sure? (yes/no)"
+
+        READ confirm
+        IF confirm != yes → CONTINUE to next iteration
+
+      # Check dependencies
+      IF story.dependencies.length > 0:
+        DISPLAY: "Dependencies detected:"
+        FOR each dependency:
+          CHECK if dependency in selected_stories
+          IF NOT in selected_stories:
+            WARN: "⚠️  Story depends on {dependency.id} which is not selected"
+
+      ADD story to selected_stories
+      SET committed_points += story.points
+
+      DISPLAY:
+      "✅ Added: {story.title} ({story.points} pts)
+       Total committed: {committed_points} / {team_capacity_points} points
+       Remaining capacity: {team_capacity_points - committed_points} points"
+
+      # Auto-suggest next story
+      IF committed_points < team_capacity_points:
+        SUGGEST next aligned story that fits remaining capacity
+
+    # Validate selection
+    IF committed_points > team_capacity_points * 1.1:
+      CONSULT sm agent:
+        WARN: "Team overcommitted by {((committed_points/team_capacity_points)-1)*100}%"
+        REQUEST: Risk assessment
+
+    IF committed_points < team_capacity_points * 0.5:
+      WARN: "Team undercommitted. Consider adding more stories."
+
+    OUTPUT selected stories
+  outputs:
+    - selected_stories: list of story objects
+    - committed_points: total story points
+    - capacity_utilization: committed_points / team_capacity_points
+  error_handling: Allow overcommit with warning
+
+step_8_identify_risks:
+  name: Identify Sprint Risks and Mitigation
+  description: Proactively identify risks that could impact sprint success
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "📊 RISK IDENTIFICATION
+
+      Common sprint risks:
+      • Dependencies on external teams
+      • Technical unknowns (new tech, unclear requirements)
+      • Key team members unavailable (vacation, sick)
+      • Overcommitment (too many points)
+      • Blocked stories (dependencies not met)"
+
+    SET risks = []
+
+    # Auto-detect risks
+
+    # Risk 1: Overcommitment
+    IF committed_points > team_capacity_points:
+      ADD risk:
+        type: "Overcommitment"
+        severity: HIGH
+        description: "Committed {committed_points} points exceeds capacity {team_capacity_points}"
+        mitigation: "Identify stretch stories that can be dropped if needed"
+
+    # Risk 2: Dependencies
+    FOR each selected_story:
+      IF story.dependencies.length > 0:
+        FOR each dependency:
+          IF dependency NOT in selected_stories:
+            ADD risk:
+              type: "External Dependency"
+              severity: MEDIUM
+              description: "Story {story.id} depends on {dependency.id} outside sprint"
+              mitigation: "Ensure {dependency.id} completed before sprint or remove {story.id}"
+
+    # Risk 3: High-point stories
+    FOR each selected_story:
+      IF story.points >= 8:
+        ADD risk:
+          type: "Large Story"
+          severity: MEDIUM
+          description: "Story {story.id} is {story.points} points (large)"
+          mitigation: "Consider breaking into smaller stories or pair programming"
+
+    # Risk 4: Technical complexity
+    FOR each selected_story:
+      IF story.technical_notes contains "⚠️":
+        ADD risk:
+          type: "Technical Complexity"
+          severity: MEDIUM
+          description: "Story {story.id} has technical warnings"
+          mitigation: "Early technical spike or expert consultation"
+
+    # Risk 5: First sprint
+    IF first_sprint:
+      ADD risk:
+        type: "First Sprint"
+        severity: LOW
+        description: "No historical velocity data, capacity estimate uncertain"
+        mitigation: "Monitor progress daily, adjust in retrospective"
+
+    # Display detected risks
+    IF risks.length > 0:
+      DISPLAY:
+      "⚠️  Detected Risks:
+      "
+      FOR each risk:
+        DISPLAY:
+        "• [{risk.severity}] {risk.type}
+           Description: {risk.description}
+           Mitigation: {risk.mitigation}
+        "
+
+    # Allow user to add custom risks
+    ASK: "Add any additional risks? (yes/no)"
+    READ add_risks
+
+    IF add_risks == yes:
+      LOOP:
+        ASK: "Risk description (or 'done'):"
+        READ risk_desc
+        IF risk_desc == 'done' → BREAK
+
+        ASK: "Mitigation strategy:"
+        READ mitigation
+
+        ADD risk:
+          type: "Custom"
+          severity: MEDIUM
+          description: risk_desc
+          mitigation: mitigation
+
+    CONSULT sm agent to review risks and suggest mitigations
+
+    OUTPUT risks
+  outputs:
+    - sprint_risks: list of risk objects
+  error_handling: Proceed even if no risks identified
+
+step_9_validate_sprint_plan:
+  name: Validate Sprint Plan
+  description: Final validation before committing
+  action: |
+    DISPLAY:
+    "════════════════════════════════════════════════════════════
+    📊 SPRINT PLAN VALIDATION
+    ════════════════════════════════════════════════════════════
+
+    Sprint: Sprint {sprint_number}
+    Goal: {sprint_goal}
+    Duration: {sprint_start_date} to {sprint_end_date} ({sprint_duration_weeks} weeks)
+
+    ─────────────────────────────────────────────────────────────
+    CAPACITY
+    ─────────────────────────────────────────────────────────────
+    Team Capacity: {team_capacity_points} points
+    Committed: {committed_points} points
+    Utilization: {(committed_points/team_capacity_points*100).toFixed(0)}%
+
+    Status: {capacity_status}
+    "
+
+    SET capacity_status based on utilization:
+      < 50%: "⚠️  UNDERCOMMITTED - Consider adding stories"
+      50-90%: "✅ HEALTHY - Good buffer for unknowns"
+      90-100%: "✅ OPTIMAL - Full capacity utilization"
+      100-110%: "⚠️  OVERCOMMITTED - High risk"
+      > 110%: "🚨 SEVERELY OVERCOMMITTED - Very high risk"
+
+    DISPLAY:
+    "─────────────────────────────────────────────────────────────
+    STORIES ({selected_stories.length})
+    ─────────────────────────────────────────────────────────────
+    "
+
+    FOR each story in selected_stories:
+      DISPLAY: "• [{story.id}] {story.title} ({story.points} pts) - {story.priority}"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    RISKS ({sprint_risks.length})
+    ─────────────────────────────────────────────────────────────
+    "
+
+    FOR each risk in sprint_risks:
+      DISPLAY: "• [{risk.severity}] {risk.type}: {risk.description}"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    DEFINITION OF READY CHECKLIST
+    ─────────────────────────────────────────────────────────────
+    "
+
+    # Validate Definition of Ready
+    SET dor_checks = []
+
+    ADD CHECK: "Sprint goal defined" →
+      RESULT: sprint_goal ? ✅ : ❌
+
+    ADD CHECK: "Sprint duration agreed" →
+      RESULT: sprint_duration_weeks ? ✅ : ❌
+
+    ADD CHECK: "Team capacity calculated" →
+      RESULT: team_capacity_points ? ✅ : ❌
+
+    ADD CHECK: "Stories selected" →
+      RESULT: selected_stories.length > 0 ? ✅ : ❌
+
+    ADD CHECK: "All stories have acceptance criteria" →
+      FOR each story:
+        CHECK story.acceptance_criteria exists
+      RESULT: all_have_ac ? ✅ : ⚠️
+
+    ADD CHECK: "All stories estimated" →
+      FOR each story:
+        CHECK story.points > 0
+      RESULT: all_estimated ? ✅ : ⚠️
+
+    ADD CHECK: "Dependencies identified" →
+      RESULT: dependencies_checked ? ✅ : ⚠️
+
+    ADD CHECK: "Risks identified" →
+      RESULT: sprint_risks.length >= 0 ? ✅ : ⚠️
+
+    DISPLAY checklist results
+
+    CALCULATE dor_score = (passed_checks / total_checks) × 100
+
+    IF dor_score < 70:
+      SET sprint_status = "🚨 NOT READY - Address missing items"
+    ELSE IF dor_score < 100:
+      SET sprint_status = "⚠️  CONDITIONAL GO - Review warnings"
+    ELSE:
+      SET sprint_status = "✅ READY TO START"
+
+    DISPLAY:
+    "
+    ════════════════════════════════════════════════════════════
+    SPRINT STATUS: {sprint_status}
+    DoR Score: {dor_score}%
+    ════════════════════════════════════════════════════════════
+    "
+
+    ASK: "Commit to this sprint plan? (yes/no)"
+    READ commit_decision
+
+    IF commit_decision != yes:
+      ASK: "What would you like to adjust? (goal/stories/duration/cancel)"
+      READ adjustment
+
+      CASE adjustment:
+        "goal" → GOTO step_5_define_sprint_goal
+        "stories" → GOTO step_7_select_stories
+        "duration" → GOTO step_4_define_sprint_duration
+        "cancel" → EXIT workflow with message "Sprint planning cancelled"
+
+    OUTPUT validation results
+  outputs:
+    - sprint_committed: boolean
+    - dor_score: percentage
+    - dor_checks: list of check results
+  error_handling: Allow iteration until user satisfied
+
+step_10_create_sprint_document:
+  name: Create Sprint Document
+  description: Generate sprint markdown document
+  action: |
+    SET sprint_filename = "sprints/sprint-{sprint_number.toString().padStart(3, '0')}.md"
+
+    GENERATE sprint document content:
+
+    ```markdown
+    # Sprint {sprint_number}: {sprint_goal}
+
+    **Duration:** {sprint_start_date} to {sprint_end_date} ({sprint_duration_weeks} weeks)
+    **Team Capacity:** {team_capacity_points} story points
+    **Committed:** {committed_points} story points
+    **Utilization:** {(committed_points/team_capacity_points*100).toFixed(0)}%
+    **Status:** Planning Complete
+
+    ---
+
+    ## 🎯 Sprint Goal
+
+    {sprint_goal}
+
+    ---
+
+    ## 📋 Stories in Sprint
+
+    | ID | Story | Epic | Priority | Points | Status |
+    |----|-------|------|----------|--------|--------|
+    {FOR each story in selected_stories:
+    | {story.id} | {story.title} | {story.epic} | {story.priority} | {story.points} | To Do |
+    }
+
+    **Total:** {committed_points} points
+    **Capacity:** {team_capacity_points} points
+    **Buffer:** {team_capacity_points - committed_points} points ({((1 - committed_points/team_capacity_points)*100).toFixed(0)}%)
+
+    ---
+
+    ## ⚠️  Risks
+
+    {IF sprint_risks.length > 0:
+    FOR each risk in sprint_risks:
+    ### {risk.severity}: {risk.type}
+
+    **Description:** {risk.description}
+
+    **Mitigation:** {risk.mitigation}
+
+    ---
+    }
+    {ELSE:
+    No significant risks identified for this sprint.
+    }
+
+    ---
+
+    ## 🔗 Dependencies
+
+    {FOR each story in selected_stories:
+      IF story.dependencies.length > 0:
+    ### {story.id}: {story.title}
+
+    **Depends on:**
+    {FOR each dep in story.dependencies:
+    - {dep.id}: {dep.description}
+    }
+
+    }
+    }
+
+    {IF no dependencies:
+    No external dependencies identified.
+    }
+
+    ---
+
+    ## ✅ Definition of Ready
+
+    {FOR each check in dor_checks:
+    - [{check.passed ? 'x' : ' '}] {check.description}
+    }
+
+    **DoR Score:** {dor_score}%
+    **Status:** {sprint_status}
+
+    ---
+
+    ## 📊 Team Capacity Calculation
+
+    {IF capacity_method == "velocity_based":
+    **Method:** Historical Velocity
+
+    | Sprint | Completed Points |
+    |--------|------------------|
+    {FOR each historical_sprint:
+    | Sprint {sprint.number} | {sprint.completed_points} |
+    }
+
+    **Average Velocity:** {average_velocity} points/sprint
+    **Capacity This Sprint:** {team_capacity_points} points
+    }
+    {ELSE:
+    **Method:** Estimation (First Sprint)
+
+    - Team Size: {team_size} developers
+    - Developer Level: {dev_level}
+    - Points per Developer per Week: {points_per_week}
+    - Sprint Duration: {sprint_duration_weeks} weeks
+    - Raw Capacity: {team_size × points_per_week × sprint_duration_weeks} points
+    - First Sprint Adjustment (65%): {team_capacity_points} points
+
+    _Note: Capacity will be refined based on actual velocity after sprint completion._
+    }
+
+    ---
+
+    ## 🎯 Definition of Done
+
+    Each story is considered "Done" when:
+
+    - [ ] Code implemented following Clean Architecture (4 layers)
+    - [ ] All acceptance criteria met
+    - [ ] Unit tests written (>80% coverage)
+    - [ ] Integration tests passing
+    - [ ] E2E tests passing (if applicable)
+    - [ ] Security audit passed (if security-sensitive)
+    - [ ] Code review approved
+    - [ ] Deployed to staging environment
+    - [ ] Product Owner accepted
+
+    ---
+
+    ## 📅 Sprint Events
+
+    ### Daily Standup
+    - **When:** Every day at [TIME]
+    - **Duration:** 15 minutes
+    - **Format:** What did I do? What will I do? Any blockers?
+
+    ### Sprint Review
+    - **When:** {sprint_end_date} at [TIME]
+    - **Duration:** 1-2 hours
+    - **Who:** Team + Stakeholders
+    - **Goal:** Demo completed work
+
+    ### Sprint Retrospective
+    - **When:** {sprint_end_date} after Review
+    - **Duration:** 1 hour
+    - **Who:** Team only
+    - **Goal:** What went well? What to improve?
+
+    ---
+
+    ## 📈 Sprint Progress Tracking
+
+    _Updated daily during standup_
+
+    **Day 1:** {sprint_start_date}
+    - Remaining: {committed_points} points
+    - Completed: 0 points
+    - Burndown: On track
+
+    _Team updates this section daily..._
+
+    ---
+
+    ## 🚀 Next Steps
+
+    1. **Start Development:**
+       - Begin with story {selected_stories[0].id}
+       - Run: `/story-context` to prepare story-specific context
+       - Run: `/story-tech-spec` to create technical specification
+       - Run: `/dev-story` to implement
+
+    2. **Daily Standup:**
+       - Update progress
+       - Identify blockers
+       - Update burndown
+
+    3. **End of Sprint:**
+       - Run: `/sprint-review` to demo work
+       - Run: `/sprint-retrospective` to reflect and improve
+
+    ---
+
+    _Sprint created: {current_date}_
+    _Created by: SpecOps v2 Sprint Planning Workflow_
+    _Method: {capacity_method}_
+    ```
+
+    WRITE sprint document to {sprint_filename}
+
+    DISPLAY:
+    "✅ Sprint document created: {sprint_filename}"
+  outputs:
+    - sprint_document_path: string
+  error_handling: Ensure sprints/ directory exists before writing
+
+step_11_update_backlog:
+  name: Update Product Backlog
+  description: Mark selected stories as "In Sprint"
+  action: |
+    READ stories/BACKLOG.md
+
+    FOR each selected_story:
+      FIND story entry in backlog
+      UPDATE status: "To Do" → "In Sprint {sprint_number}"
+
+    WRITE updated backlog
+
+    DISPLAY:
+    "✅ Updated {selected_stories.length} stories in backlog
+       Status: To Do → In Sprint {sprint_number}"
+  outputs:
+    - backlog_updated: boolean
+  error_handling: Create backup before updating
+
+step_12_update_velocity_tracking:
+  name: Update Velocity Tracking Data
+  description: Record sprint plan in velocity tracking file
+  action: |
+    IF .specops/velocity.json NOT exists:
+      CREATE .specops/ directory
+      CREATE velocity.json with empty sprints array
+
+    READ .specops/velocity.json
+
+    ADD new sprint entry:
+    {
+      "sprint_number": {sprint_number},
+      "sprint_goal": "{sprint_goal}",
+      "start_date": "{sprint_start_date}",
+      "end_date": "{sprint_end_date}",
+      "duration_weeks": {sprint_duration_weeks},
+      "capacity": {team_capacity_points},
+      "committed": {committed_points},
+      "completed": null,  // Will be filled at sprint end
+      "velocity": null,   // Will be calculated at sprint end
+      "team_size": {team_size},
+      "status": "in_progress",
+      "created_at": "{current_timestamp}"
+    }
+
+    WRITE updated velocity.json
+
+    DISPLAY:
+    "✅ Velocity tracking updated: .specops/velocity.json"
+  outputs:
+    - velocity_tracking_updated: boolean
+  error_handling: Create file if missing
+
+step_13_generate_summary:
+  name: Generate Sprint Planning Summary
+  description: Display comprehensive summary with next steps
+  action: |
+    DISPLAY:
+    "
+    ════════════════════════════════════════════════════════════
+    ✅ SPRINT {sprint_number} PLANNING COMPLETE!
+    ════════════════════════════════════════════════════════════
+
+    📋 Sprint: {sprint_number}
+    🎯 Goal: {sprint_goal}
+    📅 Duration: {sprint_start_date} to {sprint_end_date} ({sprint_duration_weeks} weeks)
+
+    ─────────────────────────────────────────────────────────────
+    CAPACITY & COMMITMENT
+    ─────────────────────────────────────────────────────────────
+    Team Capacity: {team_capacity_points} points
+    Committed: {committed_points} points
+    Utilization: {(committed_points/team_capacity_points*100).toFixed(0)}%
+    Buffer: {team_capacity_points - committed_points} points
+
+    Status: {capacity_status}
+
+    ─────────────────────────────────────────────────────────────
+    STORIES ({selected_stories.length})
+    ─────────────────────────────────────────────────────────────
+    "
+
+    FOR each story in selected_stories:
+      DISPLAY: "{story.id} | {story.title} ({story.points} pts)"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    RISKS ({sprint_risks.length})
+    ─────────────────────────────────────────────────────────────
+    "
+
+    FOR each risk in sprint_risks:
+      DISPLAY: "[{risk.severity}] {risk.type}"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    OUTPUTS CREATED
+    ─────────────────────────────────────────────────────────────
+    ✅ {sprint_filename}
+    ✅ stories/BACKLOG.md (updated)
+    ✅ .specops/velocity.json (updated)
+
+    ─────────────────────────────────────────────────────────────
+    🚀 NEXT STEPS
+    ─────────────────────────────────────────────────────────────
+
+    1. **Prepare Story Context** (RECOMMENDED NEXT)
+       Run: /story-context
+       For: story-{selected_stories[0].id}
+       Why: Prepare technical context before implementation
+
+    2. **Create Technical Specification**
+       Run: /story-tech-spec
+       For: story-{selected_stories[0].id}
+       Why: Document implementation approach
+
+    3. **Validate Sprint Readiness**
+       Run: /validate-sprint
+       Why: Ensure all stories have context and tech specs (DoR)
+
+    4. **Start Development**
+       Run: /dev-story
+       For: story-{selected_stories[0].id}
+       Why: Begin implementing first story
+
+    ─────────────────────────────────────────────────────────────
+    💡 TIPS
+    ─────────────────────────────────────────────────────────────
+    • Run /story-context and /story-tech-spec for ALL stories
+      BEFORE starting development (better planning)
+
+    • Hold daily standup to track progress
+
+    • Update sprint document daily with progress
+
+    • Don't add new stories mid-sprint (protect sprint goal)
+
+    • Run /sprint-review at end to demo completed work
+
+    ════════════════════════════════════════════════════════════
+
+    "
+
+    IF guided_mode_active:
+      DISPLAY:
+      "
+      ╔════════════════════════════════════════════════════════╗
+      ║  🎓 BEGINNER TIP: What to do now?                      ║
+      ╠════════════════════════════════════════════════════════╣
+      ║                                                        ║
+      ║  Your sprint is planned, but stories aren't ready     ║
+      ║  for development yet!                                 ║
+      ║                                                        ║
+      ║  Before running /dev-story, you should:               ║
+      ║                                                        ║
+      ║  1. Run /story-context for each story                 ║
+      ║     → Identifies affected files and data flow         ║
+      ║                                                        ║
+      ║  2. Run /story-tech-spec for each story               ║
+      ║     → Documents implementation approach               ║
+      ║                                                        ║
+      ║  3. Run /validate-sprint                              ║
+      ║     → Validates everything is ready (DoR checklist)   ║
+      ║                                                        ║
+      ║  This preparation saves hours during development!     ║
+      ║                                                        ║
+      ╚════════════════════════════════════════════════════════╝
+      "
+  outputs:
+    - summary_displayed: boolean
+
+@success_criteria
+
+sprint_planning_complete:
+  - Sprint number determined
+  - Sprint duration defined (1-2 weeks)
+  - Sprint goal defined (clear, focused)
+  - Team capacity calculated (velocity or estimation)
+  - Stories selected from backlog (prioritized)
+  - Commitment validated against capacity
+  - Risks identified with mitigation strategies
+  - Sprint document created (sprints/sprint-XXX.md)
+  - Backlog updated (story status changes)
+  - Velocity tracking updated
+
+sprint_quality:
+  - Sprint goal is focused (1-2 sentences)
+  - Commitment is realistic (≤110% of capacity)
+  - All stories have acceptance criteria
+  - All stories estimated with story points
+  - Dependencies identified
+  - Risks documented
+  - Definition of Ready score ≥70%
+
+documentation_quality:
+  - Sprint document follows template
+  - All sections complete
+  - Clear next steps provided
+  - Capacity calculation documented
+
+@error_handling
+
+common_errors:
+  - backlog_missing:
+      detection: "stories/BACKLOG.md not found"
+      resolution: "ERROR: No backlog found. Run /create-stories first to create user stories."
+
+  - no_stories_available:
+      detection: "All stories already assigned to sprints"
+      resolution: "ERROR: No available stories. Create more stories or complete existing sprints."
+
+  - capacity_unknown:
+      detection: "Cannot calculate capacity (no velocity, no team size)"
+      resolution: "Prompt user for team size and dev level to estimate capacity"
+
+  - overcommitment_severe:
+      detection: "Committed points > 150% of capacity"
+      resolution: "WARN: Severely overcommitted. Strongly recommend removing stories."
+
+  - missing_dependencies:
+      detection: "Story depends on story outside sprint"
+      resolution: "WARN: External dependency. Add dependency to sprint or remove dependent story."
+
+validation_errors:
+  - dor_score_low:
+      detection: "Definition of Ready score < 70%"
+      resolution: "List missing DoR items, offer to address them"
+
+  - no_sprint_goal:
+      detection: "Sprint goal empty or generic"
+      resolution: "Prompt user to create focused, specific goal"
+
+recovery_strategies:
+  - If workflow interrupted → Save partial sprint as draft
+  - If user cancels → Clean up partial files
+  - If capacity calculation fails → Default to conservative 10 points
+  - If story selection times out → Auto-select top N stories by priority
+
+@integration_with_workflows
+
+upstream_workflows:
+  - create-stories:
+      output: stories/BACKLOG.md
+      usage: Source of stories for sprint
+
+  - create-epics:
+      output: epics/*.md
+      usage: Epic context for understanding story themes
+
+downstream_workflows:
+  - story-context:
+      trigger: After sprint planning
+      input: Selected stories from sprint
+      purpose: Prepare story-specific context
+
+  - story-tech-spec:
+      trigger: After story-context
+      input: Story + context
+      purpose: Create technical specification
+
+  - validate-sprint:
+      trigger: After all story contexts/tech specs created
+      input: Sprint document
+      purpose: Validate Definition of Ready
+
+  - dev-story:
+      trigger: After sprint validated
+      input: Story with context and tech spec
+      purpose: Implement story
+
+parallel_workflows:
+  - Can run story-context and story-tech-spec in parallel for multiple stories
+  - Can run sprint planning for next sprint while current sprint in progress
+
+@quality_standards
+
+sprint_planning_quality:
+  - Sprint goal is SMART (Specific, Measurable, Achievable, Relevant, Time-boxed)
+  - Capacity calculation is documented and justified
+  - Commitment is realistic (≤110% capacity with clear risks if over)
+  - All selected stories align with sprint goal
+  - Dependencies identified and addressed
+  - Risks documented with mitigation strategies
+
+document_quality:
+  - Sprint document uses standard template
+  - All sections complete
+  - Tables formatted correctly
+  - Dates in YYYY-MM-DD format
+  - Story points as integers (Fibonacci)
+  - Clear next steps provided
+
+process_quality:
+  - Guided mode provides educational context
+  - User has opportunity to review and adjust
+  - Validation before commitment
+  - Backlog and velocity tracking updated
+  - Clear handoff to next workflows
+
+@metadata
+
+workflow_version: 1.0.0
+specops_version: 2.0.0+
+created: 2025-11-18
+author: SpecOps Team
+category: Planning
+dependencies:
+  - create-stories (upstream)
+  - story-context (downstream)
+  - story-tech-spec (downstream)
+  - validate-sprint (downstream)
+estimated_duration: 30-60 minutes
+complexity: medium
+user_level: beginner-friendly (guided mode)
+expert_agents_used:
+  - guided-mode
+  - pm
+  - sm
+  - dev
+  - arch-enforcer
+
+# End of Sprint Planning Workflow

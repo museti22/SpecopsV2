@@ -1,0 +1,16 @@
+goos: windows
+goarch: amd64
+cpu: Intel(R) Core(TM) Ultra 9 285K
+BenchmarkVersionRepository_LoadOfficial-24             	   87637	     42066 ns/op	    5096 B/op	      38 allocs/op
+BenchmarkVersionRepository_LoadOfficial_Memory-24      	  102613	     34808 ns/op	    5112 B/op	      38 allocs/op
+BenchmarkVersionRepository_Get-24                      	  111265	     30805 ns/op	    5096 B/op	      39 allocs/op
+BenchmarkVersionRepository_Get_Memory-24               	  124556	     30780 ns/op	    5160 B/op	      39 allocs/op
+BenchmarkVersionRepository_GetCaseInsensitive-24       	  121867	     29868 ns/op	    5176 B/op	      39 allocs/op
+BenchmarkVersionRepository_LoadLargeVersionsFile-24    	   61387	     56589 ns/op	   49528 B/op	     318 allocs/op
+BenchmarkVersionRepository_VersionComparison-24        	201094612	        17.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVersionRepository_ParseVersionOutput-24       	45392245	        79.53 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVersionRepository_NormalizeVersion-24         	1000000000	         0.8032 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVersionRepository_LoadOfficial_Parallel-24    	   94083	     36160 ns/op	    5112 B/op	      38 allocs/op
+BenchmarkVersionRepository_FileRead-24                 	  128259	     26961 ns/op	    1688 B/op	       5 allocs/op
+PASS
+ok  	command-line-arguments	44.759s

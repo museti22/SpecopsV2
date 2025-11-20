@@ -1,0 +1,241 @@
+@specops/template
+version: 2.0.0
+id: code-review-report
+name: Code Review Report Template
+category: documentation
+priority: MEDIUM
+
+@description
+Code review report template with expert feedback, issue categorization, and improvement suggestions
+
+@usage
+Used by: code-review workflow
+Output: Review report (Markdown or inline)
+Purpose: Document code review findings with educational feedback
+
+@template
+---
+# Code Review Report
+
+**PR/Branch:** {pr-number or branch-name}
+**Reviewer:** {reviewer-name}
+**Date:** {YYYY-MM-DD}
+**Overall Assessment:** {APPROVE | REQUEST_CHANGES | NEEDS_WORK}
+
+---
+
+## Summary
+
+{High-level summary of the review - what was reviewed, overall quality, key findings}
+
+---
+
+## Strengths 💪
+
+What was done well:
+- {strength 1}
+- {strength 2}
+- {strength 3}
+
+---
+
+## Issues Found
+
+### 🔴 Critical Issues ({critical-count})
+
+**Must fix before merge - blocking issues**
+
+#### Issue #1: {Issue Title}
+- **File:** `{file-path}`:{line-number}
+- **Severity:** CRITICAL
+- **Category:** {Security | Architecture | Data Loss | Performance}
+
+**Problem:**
+{Clear description of the issue}
+
+**Why it's critical:**
+{Explanation of impact/consequences}
+
+**Suggested Fix:**
+```{language}
+{code example showing fix}
+```
+
+**Learning:**
+{Educational context - why this matters, best practice}
+
+---
+
+### 🟡 Major Issues ({major-count})
+
+**Should fix before merge - important improvements**
+
+#### Issue #2: {Issue Title}
+- **File:** `{file-path}`:{line-number}
+- **Severity:** MAJOR
+- **Category:** {Performance | Code Quality | Testing | Error Handling}
+
+**Problem:**
+{Description}
+
+**Suggested Fix:**
+```{language}
+{code example}
+```
+
+**Learning:**
+{Educational context}
+
+---
+
+### 🟢 Minor Issues ({minor-count})
+
+**Nice to fix - can defer if needed**
+
+#### Issue #3: {Issue Title}
+- **File:** `{file-path}`:{line-number}
+- **Severity:** MINOR
+- **Category:** {Code Style | Naming | Documentation}
+
+**Suggestion:**
+{Brief suggestion}
+
+---
+
+### 💅 Nitpicks ({nitpick-count})
+
+**Optional - style/preference**
+
+- {nitpick 1}
+- {nitpick 2}
+
+---
+
+## Expert Reviews
+
+### 🔵 Go Expert Review
+**Overall Score:** {0-100}
+
+**Key Findings:**
+- {finding 1}
+- {finding 2}
+
+**Patterns Used Well:**
+- {pattern 1}
+
+**Suggested Improvements:**
+- {improvement 1}
+
+---
+
+### 🟠 Svelte Expert Review
+**Overall Score:** {0-100}
+
+**Key Findings:**
+- {finding 1}
+- {finding 2}
+
+**Patterns Used Well:**
+- {pattern 1}
+
+**Suggested Improvements:**
+- {improvement 1}
+
+---
+
+### 🐘 PostgreSQL Expert Review
+**Overall Score:** {0-100}
+
+**Key Findings:**
+- {finding 1}
+- {finding 2}
+
+**Suggested Improvements:**
+- {improvement 1}
+
+---
+
+### 🏛️ Architecture Enforcer Review
+**Overall Score:** {0-100}
+
+**Architecture Compliance:** {PASS | FAIL}
+
+**Findings:**
+- {finding 1}
+- {finding 2}
+
+**Violations:**
+- {violation 1 or "None"}
+
+---
+
+## Code Quality Metrics
+
+- **Readability:** {0-100}/100
+- **Maintainability:** {0-100}/100
+- **Test Coverage:** {Good | Fair | Poor}
+- **Documentation:** {Good | Fair | Poor}
+
+---
+
+## Learning Opportunities 🎓
+
+Educational takeaways from this review:
+
+1. **{Topic 1}**
+   {Explanation of concept, why it matters}
+
+2. **{Topic 2}**
+   {Explanation}
+
+---
+
+## Next Steps
+
+{Based on assessment}
+
+**If APPROVE:**
+- ✅ Ready to merge
+- All quality checks passed
+- No blocking issues
+
+**If REQUEST_CHANGES:**
+- 🔄 Address critical issues: {list}
+- 🔄 Address major issues: {list}
+- Re-request review after fixes
+
+**If NEEDS_WORK:**
+- ❌ Significant rework needed
+- Address all critical and major issues
+- Consider pair programming session
+- Re-review after substantial changes
+
+---
+
+**Reviewed by:** {reviewer-name}
+**Review Duration:** {X minutes}
+**Files Reviewed:** {count}
+**Lines Reviewed:** {count}
+---
+
+@field_definitions
+pr-number: "Pull request number or branch name"
+reviewer-name: "Name of reviewer (or 'SpecOps AI' for automated)"
+critical-count: "Number of critical issues"
+major-count: "Number of major issues"
+minor-count: "Number of minor issues"
+nitpick-count: "Number of nitpicks"
+
+@severity_definitions
+CRITICAL: "Security vulnerabilities, data loss risks, architecture violations, unhandled errors - MUST FIX"
+MAJOR: "Performance issues, code smells, missing tests, poor error handling - SHOULD FIX"
+MINOR: "Code style, naming, small optimizations, documentation gaps - NICE TO FIX"
+NITPICK: "Formatting preferences, variable naming preferences - OPTIONAL"
+
+@integration
+generated_by: code-review workflow
+consumed_by: [Developers, PR reviewers, team leads]
+format: Markdown
+
+@version_history
+2.0.0: Initial TOON template version with educational feedback

@@ -1,0 +1,696 @@
+@specops/workflow
+version: 2.0.0
+id: architecture
+name: Architecture Design and Validation
+category: design
+priority: CRITICAL
+
+@description
+Design comprehensive software architecture with Clean Architecture principles, expert validation, and documented architectural decisions
+
+@trigger
+event: Architecture design needed for new project or major feature
+command: /architecture or "design architecture"
+context_required: Product brief or requirements document
+
+@inputs
+requirements:
+  source: Product brief, PRD, or user description
+  required_fields: [product_description, core_features, technical_constraints]
+  optional_fields: [scale_requirements, performance_requirements, security_requirements]
+
+design_constraints:
+  architectural_style: Optional - Clean Architecture (default), Hexagonal, Layered
+  deployment_model: Optional - Monolith, Modular Monolith, Microservices
+  scale_target: Optional - Small (< 1000 users), Medium (1K-100K), Large (100K+)
+
+existing_system:
+  is_greenfield: Boolean - new project or adding to existing
+  existing_architecture: Optional - current architecture if brownfield
+
+@outputs
+architecture_document:
+  high_level_architecture: System architecture diagram (text-based)
+  layer_structure: Clean Architecture layers definition
+  component_diagram: Major components and dependencies
+  data_flow: How data flows through the system
+  architectural_decisions: ADRs (Architecture Decision Records)
+
+layer_definitions:
+  domain_layer: Entities, repository interfaces, domain logic
+  application_layer: Use cases, application logic
+  infrastructure_layer: Repository implementations, external services
+  presentation_layer: HTTP handlers, API routes, DTOs
+
+technical_specifications:
+  database_schema: High-level schema design
+  api_design: API endpoints and contracts
+  authentication_strategy: How auth works
+  error_handling_strategy: How errors are handled
+
+architectural_decisions:
+  decisions: List of ADRs with context, decision, consequences
+  tradeoffs: Documented tradeoffs made
+  alternatives_considered: What was considered but rejected
+
+validation_report:
+  arch_enforcer_approval: Clean Architecture compliance
+  expert_reviews: Reviews from go-expert, postgres-expert, svelte-expert
+  compliance_score: 0-100
+
+@expert_integration
+consultation_mode: sequential_with_parallel_reviews
+primary_expert: arch-enforcer (leads architecture design)
+supporting_experts: [go-expert, svelte-expert, postgres-expert]
+decision_logging: enabled
+auto_fix: disabled (architecture requires human decisions)
+
+@workflow_steps
+step_1_gather_requirements:
+  name: Gather and Analyze Requirements
+  action: |
+    1. Load product brief or requirements
+    2. Extract key technical requirements:
+       - Core features to support
+       - Expected scale (users, data, requests)
+       - Performance requirements
+       - Security requirements
+       - Integration requirements
+    3. Identify architectural drivers (what forces architecture decisions)
+    4. Clarify ambiguities with user
+
+  architectural_drivers:
+    - Scalability needs
+    - Performance requirements
+    - Security constraints
+    - Maintainability goals
+    - Team size and expertise
+    - Time to market
+    - Budget constraints
+
+  questions_to_ask:
+    - What's the expected scale? (users, requests/sec, data volume)
+    - What are the critical performance requirements?
+    - What are the security requirements? (auth, data privacy, compliance)
+    - What integrations are needed? (external APIs, services)
+    - What's the team size and Go/Svelte experience?
+
+  output: requirements_analysis
+
+step_2_architectural_style_decision:
+  name: Decide Architectural Style
+  action: |
+    Consult arch-enforcer to decide:
+    1. Clean Architecture vs Hexagonal vs Layered
+    2. Monolith vs Modular Monolith vs Microservices
+    3. Rationale for decision
+
+  arch_enforcer_consultation:
+    question: "Based on these requirements, what architectural style and deployment model?"
+
+  decision_criteria:
+    clean_architecture:
+      use_when: "Always (SpecOps default), unless strong reason otherwise"
+      benefits: "Testability, maintainability, independence from frameworks"
+
+    monolith:
+      use_when: "MVP, small team, simple domain, time to market critical"
+      benefits: "Simplicity, easy deployment, no distributed complexity"
+
+    modular_monolith:
+      use_when: "Medium complexity, clear domain boundaries, want flexibility"
+      benefits: "Organized, can extract to microservices later, clearer boundaries"
+
+    microservices:
+      use_when: "Large scale, complex domain, multiple teams, proven need"
+      drawbacks: "Complexity, distributed systems challenges, overhead"
+
+  output: architectural_style_decision
+
+step_3_define_layers:
+  name: Define Clean Architecture Layers
+  action: |
+    Work with arch-enforcer to define all 4 layers:
+
+    Layer 1 - Domain (Core):
+      - Entities (core business objects)
+      - Repository interfaces
+      - Domain errors
+      - Business rules
+
+    Layer 2 - Application (Use Cases):
+      - Use case definitions
+      - Application business logic
+      - Transaction orchestration
+
+    Layer 3 - Infrastructure (External):
+      - Repository implementations (GORM)
+      - External API clients
+      - File I/O
+      - Email services
+
+    Layer 4 - Presentation (API/UI):
+      - HTTP handlers (Fiber)
+      - Request/Response DTOs
+      - API routes
+      - Input validation
+
+  for_each_layer:
+    - Identify key components
+    - Define responsibilities
+    - Specify allowed dependencies
+    - Define interfaces/contracts
+
+  output: layer_definitions
+
+step_4_identify_core_entities:
+  name: Identify Domain Entities
+  action: |
+    With arch-enforcer and postgres-expert:
+    1. Identify core business entities (domain models)
+    2. Define entity relationships
+    3. Identify value objects
+    4. Define repository interfaces for each entity
+
+  entity_definition_template:
+    entity_name: "User"
+    responsibilities: "Represent user in the system"
+    attributes: [id, email, password_hash, created_at]
+    behavior: [ChangePassword, UpdateProfile]
+    repository_interface: "UserRepository with FindByID, Create, Update"
+
+  postgres_expert_consultation:
+    question: "What entities do we need? What relationships? What access patterns?"
+
+  output: domain_entities
+
+step_5_define_use_cases:
+  name: Define Application Use Cases
+  action: |
+    With go-expert and arch-enforcer:
+    1. Extract use cases from requirements
+    2. Define use case inputs and outputs
+    3. Identify dependencies (repositories, services)
+    4. Map use cases to API endpoints
+
+  use_case_template:
+    name: "CreateUserUseCase"
+    input: "CreateUserInput{email, password}"
+    output: "(*User, error)"
+    dependencies: [UserRepository, EmailService, PasswordHasher]
+    business_rules: ["Email must be unique", "Password >= 12 chars"]
+
+  use_case_categories:
+    - CRUD operations (Create, Read, Update, Delete)
+    - Business operations (PlaceOrder, ProcessPayment)
+    - Query operations (SearchUsers, GetDashboard)
+    - Background jobs (SendWeeklyReport)
+
+  go_expert_consultation:
+    question: "What use cases do we need? How should they be structured?"
+
+  output: use_cases_defined
+
+step_6_design_database_schema:
+  name: Design Database Schema
+  action: |
+    With postgres-expert:
+    1. Design tables based on domain entities
+    2. Define relationships (foreign keys)
+    3. Identify indexes needed
+    4. Plan migrations
+    5. Consider query patterns
+
+  schema_design_checklist:
+    - UUID primary keys
+    - Foreign keys with indexes
+    - NOT NULL on required fields
+    - Timestamps (created_at, updated_at)
+    - Unique constraints where needed
+    - Indexes on frequently queried columns
+
+  postgres_expert_consultation:
+    question: "Design schema for these entities. What indexes? What relationships?"
+
+  output: database_schema_design
+
+step_7_design_api_layer:
+  name: Design API Layer
+  action: |
+    With go-expert and svelte-expert:
+    1. Define API endpoints (REST or GraphQL)
+    2. Map endpoints to use cases
+    3. Define request/response DTOs
+    4. Design authentication strategy
+    5. Plan error responses
+
+  api_design_template:
+    endpoint: "POST /api/users"
+    use_case: "CreateUserUseCase"
+    request_dto: "CreateUserRequest{email, password}"
+    response_dto: "UserResponse{id, email, created_at}"
+    auth_required: true
+    errors: [400 ValidationError, 409 UserAlreadyExists, 500 InternalError]
+
+  authentication_strategy:
+    approach: JWT tokens
+    storage: HTTP-only cookies
+    refresh_tokens: Yes/No
+    session_management: Stateless/Stateful
+
+  go_expert_consultation:
+    question: "What API endpoints? How to structure handlers?"
+
+  svelte_expert_consultation:
+    question: "What does the frontend need? SSR or CSR for each route?"
+
+  output: api_design
+
+step_8_design_frontend_architecture:
+  name: Design Frontend Architecture
+  action: |
+    With svelte-expert:
+    1. Define SvelteKit routing structure
+    2. Identify pages and layouts
+    3. Plan state management approach
+    4. Decide SSR vs CSR per route
+    5. Design component hierarchy
+
+  routing_structure:
+    - Public routes (/, /about, /login)
+    - Protected routes (/dashboard, /profile)
+    - API routes (+server.ts files)
+    - Layouts (+layout.svelte)
+
+  state_management_decision:
+    - Local state: $state() runes
+    - Global state: Stores or Context API
+    - Server state: SvelteKit load functions
+
+  svelte_expert_consultation:
+    question: "How to structure the frontend? What components? SSR/CSR strategy?"
+
+  output: frontend_architecture
+
+step_9_define_data_flow:
+  name: Define Data Flow
+  action: |
+    Document how data flows through the system:
+
+    Request Flow:
+      1. HTTP Request → Fiber Handler (presentation)
+      2. Handler validates → calls Use Case (application)
+      3. Use Case executes logic → calls Repository (domain interface)
+      4. Repository implementation queries DB (infrastructure)
+      5. Data flows back up through layers
+      6. Handler formats response → returns to client
+
+    Authentication Flow:
+      1. User login → AuthHandler
+      2. ValidateCredentialsUseCase
+      3. UserRepository.FindByEmail
+      4. Generate JWT token
+      5. Set HTTP-only cookie
+      6. Protected routes verify JWT
+
+    Error Flow:
+      1. Error occurs in any layer
+      2. Return domain error (e.g., ErrUserNotFound)
+      3. Use case wraps if needed
+      4. Handler maps to HTTP status (404, 409, 500)
+      5. Return error DTO to client
+
+  output: data_flow_documentation
+
+step_10_architectural_decisions:
+  name: Document Architectural Decision Records (ADRs)
+  action: |
+    For each major decision, create ADR:
+
+    ADR Template:
+      - Title: Brief description of decision
+      - Context: What forces led to this decision?
+      - Decision: What did we decide?
+      - Consequences: What are the implications? (positive and negative)
+      - Alternatives Considered: What else did we consider?
+
+  example_adrs:
+    adr_001:
+      title: "Use Clean Architecture"
+      context: "Need maintainable, testable codebase for long-term project"
+      decision: "Use Clean Architecture with 4 layers"
+      consequences: "+Testability, +Maintainability, -Initial complexity"
+
+    adr_002:
+      title: "Use Monolith over Microservices"
+      context: "MVP with small team, need speed to market"
+      decision: "Start with modular monolith"
+      consequences: "+Simple deployment, +Fast development, -May need to refactor later"
+
+    adr_003:
+      title: "Use JWT for Authentication"
+      context: "Need stateless auth for API and web app"
+      decision: "JWT in HTTP-only cookies with refresh tokens"
+      consequences: "+Stateless, +Scalable, -Token revocation complexity"
+
+  output: architectural_decision_records
+
+step_11_parallel_expert_review:
+  name: Parallel Expert Architecture Review
+  action: |
+    Submit architecture to all 4 experts in parallel:
+
+    arch-enforcer review:
+      - Validate Clean Architecture compliance
+      - Check dependency direction (outer → inner)
+      - Verify interface placement
+      - Check for circular dependencies
+
+    go-expert review:
+      - Review use case structure
+      - Validate error handling strategy
+      - Review repository patterns
+      - Check Go idioms
+
+    postgres-expert review:
+      - Review schema design
+      - Validate indexing strategy
+      - Check for N+1 query risks
+      - Review migration approach
+
+    svelte-expert review:
+      - Review frontend architecture
+      - Validate SSR/CSR decisions
+      - Check state management approach
+      - Review accessibility considerations
+
+  parallel_execution: true
+  timeout: 120 seconds per expert
+  output: expert_reviews
+
+step_12_aggregate_reviews:
+  name: Aggregate Expert Feedback
+  action: |
+    1. Collect all expert reviews
+    2. Identify conflicts or concerns
+    3. Prioritize feedback (CRITICAL > MAJOR > MINOR)
+    4. Generate consolidated review report
+    5. Calculate architecture compliance score
+
+  scoring:
+    arch_enforcer: 40% weight (most critical)
+    go_expert: 25% weight
+    postgres_expert: 20% weight
+    svelte_expert: 15% weight
+
+  pass_criteria:
+    score >= 90: EXCELLENT - ready to implement
+    score >= 80: GOOD - minor improvements recommended
+    score >= 70: ACCEPTABLE - address major concerns
+    score < 70: NEEDS_WORK - significant issues
+
+  output: aggregated_review
+
+step_13_refine_architecture:
+  name: Refine Architecture Based on Feedback
+  condition: aggregated_review.score < 90
+  action: |
+    1. Review CRITICAL and MAJOR feedback
+    2. Discuss with user which feedback to address
+    3. Update architecture based on decisions
+    4. Re-run expert review (only if significant changes)
+
+  iterative_refinement:
+    max_iterations: 3
+    stop_when: score >= 90 OR user approves current version
+
+  output: refined_architecture
+
+step_14_generate_architecture_document:
+  name: Generate Architecture Documentation
+  action: |
+    Create comprehensive architecture document:
+
+    ## Architecture Document: {project_name}
+
+    ### Overview
+    {high_level_description}
+
+    ### Architectural Style
+    {style_decision} - {rationale}
+
+    ### Layer Structure
+    #### Domain Layer
+    - Entities: {entity_list}
+    - Repository Interfaces: {repo_list}
+    - Domain Logic: {domain_rules}
+
+    #### Application Layer
+    - Use Cases: {use_case_list}
+    - Application Logic: {app_logic}
+
+    #### Infrastructure Layer
+    - Repository Implementations: {repo_impl}
+    - External Services: {external_services}
+
+    #### Presentation Layer
+    - API Endpoints: {endpoint_list}
+    - Handlers: {handler_list}
+
+    ### Database Schema
+    {schema_design}
+
+    ### API Design
+    {api_endpoints}
+
+    ### Data Flow
+    {data_flow_diagram}
+
+    ### Architectural Decisions (ADRs)
+    {adr_list}
+
+    ### Expert Reviews
+    {expert_review_summary}
+
+    ### Next Steps
+    {implementation_recommendations}
+
+  format: Markdown
+  save_location: {project-root}/docs/architecture.md
+  output: architecture_document
+
+step_15_generate_implementation_guide:
+  name: Generate Implementation Guide
+  action: |
+    Create step-by-step implementation guide:
+
+    1. Setup Phase
+       - Initialize Go project
+       - Setup database
+       - Configure Fiber
+       - Setup SvelteKit
+
+    2. Domain Layer (Week 1)
+       - Create domain entities
+       - Define repository interfaces
+       - Define domain errors
+
+    3. Infrastructure Layer (Week 1-2)
+       - Implement repositories with GORM
+       - Setup database migrations
+       - Configure external services
+
+    4. Application Layer (Week 2-3)
+       - Implement use cases
+       - Add business logic
+       - Write unit tests
+
+    5. Presentation Layer (Week 3-4)
+       - Create handlers
+       - Setup routes
+       - Add validation
+       - Implement frontend
+
+    6. Integration & Testing (Week 4)
+       - Integration tests
+       - E2E tests
+       - Performance testing
+
+  output: implementation_guide
+
+step_16_generate_docker_configuration:
+  name: Generate Docker Configuration (Docker-First Strategy)
+  action: |
+    🆕 Call docker-setup workflow to generate complete Docker infrastructure:
+
+    This step implements SpecOps v2 Docker-First strategy:
+    - App ALWAYS runs in Docker (development and production)
+    - Hot reload for development (Go Air + Vite HMR)
+    - Complete script automation
+    - Zero manual setup for developers
+
+    Execute: /docker-setup
+
+    docker-setup workflow will:
+    1. Analyze architecture.md and .specops/config.toon
+    2. Generate Development configuration:
+       - docker/dev/docker-compose.dev.yml (all services)
+       - docker/dev/backend.dev.Dockerfile (with Air hot reload)
+       - docker/dev/frontend.dev.Dockerfile (with Vite HMR)
+       - docker/dev/.env.dev (with sensible defaults)
+    3. Generate Production configuration:
+       - docker/prod/docker-compose.prod.yml
+       - docker/prod/*.prod.Dockerfile (optimized builds)
+    4. Generate PostgreSQL setup:
+       - docker/postgres/init.sql
+       - docker/postgres/migrations/ structure
+    5. Generate automation scripts:
+       - scripts/dev.sh (start everything)
+       - scripts/stop.sh (stop all)
+       - scripts/logs.sh (view logs)
+       - scripts/reset.sh (reset database)
+       - scripts/test.sh (run tests)
+       - scripts/debug.sh (attach debugger)
+    6. Generate configuration files:
+       - .air.toml (Go hot reload config)
+       - vite.config.js updates (Docker HMR)
+       - .dockerignore
+    7. Generate docs/DOCKER.md (complete guide)
+
+  devops_expert_integration:
+    agent: devops-expert
+    expertise: Docker, Docker Compose, hot reload, CI/CD
+    templates: modules/core/templates/docker/
+
+  success_indicators:
+    - All Docker files generated successfully
+    - docker-compose config validates
+    - Scripts are executable
+    - Hot reload properly configured
+    - Healthchecks working
+    - Security best practices followed
+
+  user_experience:
+    before: "Install Go, Node, PostgreSQL, configure everything"
+    after: "Run ./scripts/dev.sh and start coding in 5 minutes"
+
+  output: docker_configuration
+
+@success_criteria
+architecture_defined: All 4 layers clearly defined with components
+use_cases_identified: All use cases from requirements mapped
+database_schema_designed: Complete schema with indexes and relationships
+api_designed: All API endpoints defined with DTOs
+expert_approval: Architecture score >= 80 from expert reviews
+decisions_documented: All major decisions captured in ADRs
+documentation_generated: Architecture document created and saved
+
+@decision_framework
+monolith_vs_microservices:
+  monolith_when:
+    - MVP or early stage
+    - Team < 10 developers
+    - Domain not fully understood
+    - Speed to market critical
+  microservices_when:
+    - Large scale (100K+ users proven)
+    - Multiple teams (10+ developers)
+    - Clear bounded contexts
+    - Independent deployment needed
+
+database_choice:
+  postgresql_when: "Default choice - ACID, relationships, complex queries"
+  mongodb_when: "Unstructured data, flexible schema"
+  redis_when: "Caching, sessions, real-time features"
+
+authentication:
+  jwt_when: "Stateless API, mobile apps, microservices"
+  sessions_when: "Traditional web app, server-side rendering"
+
+@error_handling
+conflicting_expert_feedback:
+  action: Present conflict to user, explain tradeoffs, let user decide
+  priority: arch-enforcer > go-expert > postgres-expert > svelte-expert
+
+incomplete_requirements:
+  action: Ask clarifying questions, make reasonable assumptions, document assumptions
+
+low_architecture_score:
+  action: Present feedback, suggest refinements, iterate up to 3 times
+
+@performance
+parallel_execution:
+  expert_reviews: true (step 11)
+
+sequential_execution:
+  architecture_design: true (steps 1-10 depend on each other)
+
+total_workflow_timeout: 3600 seconds (1 hour)
+expert_review_timeout: 120 seconds per expert
+
+@logging
+decision_logs:
+  - Architectural style decision
+  - Deployment model decision
+  - Technology choices
+  - ADRs created
+
+review_logs:
+  - Expert feedback received
+  - Architecture score
+  - Refinements made
+
+@example_execution
+input:
+  product_brief: "Freelance marketplace platform"
+  core_features: [User profiles, Project browsing, Proposals, Messaging, Payments]
+  scale_target: Medium (1K-100K users)
+  team_size: 2 developers
+
+workflow_execution:
+  step_1: Requirements analyzed
+  step_2:
+    architectural_style: Clean Architecture
+    deployment_model: Modular Monolith
+    rationale: "Medium complexity, small team, want organized structure"
+  step_3:
+    layers: "Domain, Application, Infrastructure, Presentation defined"
+  step_4:
+    entities: [User, Project, Proposal, Message, Payment]
+  step_5:
+    use_cases: [CreateUser, BrowseProjects, SubmitProposal, SendMessage, ProcessPayment]
+  step_6:
+    schema: "5 tables, foreign keys, indexes on user_id, project_id"
+  step_7:
+    api_endpoints: "12 REST endpoints, JWT auth, error handling"
+  step_8:
+    frontend: "SvelteKit, SSR for public pages, CSR for dashboard"
+  step_9:
+    data_flow: "Request → Handler → UseCase → Repository → DB"
+  step_10:
+    adrs: [Clean Architecture, Monolith, JWT, PostgreSQL]
+  step_11:
+    expert_reviews: "All 4 experts reviewed in parallel"
+  step_12:
+    score: 88/100 (GOOD)
+  step_14:
+    architecture_document: "Generated at docs/architecture.md"
+  step_15:
+    implementation_guide: "4-week plan created"
+
+output:
+  architecture_score: 88/100
+  layers_defined: 4 layers with components
+  entities: 5 core entities
+  use_cases: 15 use cases
+  api_endpoints: 12 endpoints
+  next_workflow: dev-story.toon (ready to implement)
+
+@integration
+called_by: [product-brief workflow, manual architecture design request]
+calls: [arch-enforcer (primary), go-expert, svelte-expert, postgres-expert]
+output_consumed_by: [dev-story workflow, implementation teams]
+
+@version_history
+2.0.0: Initial TOON version, expert-driven architecture design, ADR documentation
+1.x: Legacy BMAD version (deprecated)

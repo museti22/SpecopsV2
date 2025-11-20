@@ -1,0 +1,724 @@
+@specops/workflow
+version: 1.0.0
+id: create-stories
+name: Create User Stories from Epics
+category: planning
+priority: HIGH
+
+@description
+Break down epics into user stories with clear acceptance criteria, story points estimation, and dependencies. Each story represents a small, deliverable unit of work that can be completed in 1-3 days.
+
+@trigger
+event: Epic is ready to be broken into user stories
+command: /create-stories or "create user stories from epic"
+context_required: Epic document exists in epics/
+
+@inputs
+epic_selection:
+  epic_id: Which epic to break down (e.g., epic-001)
+  epic_file: epics/epic-{id}-{name}.md
+
+architecture:
+  location: docs/architecture.md
+  required: true
+  note: Used to align stories with technical layers
+
+workflow_mode:
+  interactive: true
+  include_estimation: Boolean - estimate story points
+  include_technical_tasks: Boolean - add technical stories (DB migrations, etc.)
+
+@outputs
+stories_directory:
+  location: {project-root}/stories/epic-{id}/
+  structure: |
+    stories/
+    ├── epic-001/
+    │   ├── story-001-user-registration.md
+    │   ├── story-002-user-login.md
+    │   └── story-003-password-reset.md
+    └── BACKLOG.md
+
+story_document:
+  format: Markdown
+  template: templates/user-story.toon
+  sections: [User Story, Acceptance Criteria, Technical Notes, Dependencies, DoD]
+
+backlog:
+  format: Markdown
+  location: stories/BACKLOG.md
+  content: All stories across all epics, prioritized
+
+@expert_integration
+consultation_mode: optional
+experts: [arch-enforcer, go-expert, svelte-expert, postgres-expert, guided-mode]
+decision_logging: enabled
+guided_mode_role: explain_user_story_and_estimation_concepts
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  action: |
+    IF user_level == beginner OR --guided:
+       ACTIVATE guided-mode
+       DISPLAY: "🌱 Guided mode: I'll explain user stories, acceptance criteria, and story points!"
+
+  output: user_level, guided_mode_active
+
+step_1_select_epic:
+  name: Select Epic to Break Down
+  action: |
+    1. LIST all epics in epics/ directory:
+       - Show epic ID, name, priority, size, status
+
+    2. ASK user: "Which epic would you like to break into stories?"
+       Options:
+       - epic-001: User Authentication (Must Have, M)
+       - epic-002: Expense Tracking (Must Have, L)
+       - All Must Have epics
+       - Custom selection
+
+    3. VALIDATE epic exists and is ready:
+       - Epic document complete
+       - Epic not already broken into stories (warn if exists)
+
+    4. READ epic document:
+       - Extract features list
+       - Extract scope
+       - Extract success criteria
+       - Extract dependencies
+
+  output: selected_epic, epic_features
+  tool_usage:
+    - Read: Epic document
+    - List: Available epics
+
+step_2_explain_user_stories:
+  name: Explain User Stories (If Guided Mode)
+  condition: guided_mode_active == true
+  action: |
+    DISPLAY: "📚 Understanding User Stories
+
+    **What is a User Story?**
+    A description of a feature from the user's perspective:
+    'As a [persona], I want [feature], so that [benefit]'
+
+    **Example:**
+    As a new user
+    I want to register with email and password
+    So that I can create an account and access the app
+
+    **Why This Format?**
+    - Persona: Keeps us user-focused
+    - Feature: What we're building
+    - Benefit: Why it matters (the value)
+
+    **Good Story Characteristics (INVEST):**
+    - Independent: Can be built separately
+    - Negotiable: Details can be discussed
+    - Valuable: Delivers user value
+    - Estimable: Can estimate effort
+    - Small: Completable in 1-3 days
+    - Testable: Clear acceptance criteria
+
+    Now let's create your stories! 🚀"
+
+  output: user_educated_on_stories
+
+step_3_identify_user_personas:
+  name: Identify User Personas for Stories
+  action: |
+    1. READ personas from product-brief.md and epic document
+
+    2. IF guided_mode_active:
+         EXPLAIN: "User personas represent different types of users.
+                   Each story should specify which persona it serves."
+
+    3. LIST personas for this epic:
+       Example:
+       - New User (first-time visitor)
+       - Registered User (has account)
+       - Admin User (manages system)
+       - Guest User (browsing without account)
+
+    4. FOR this epic, identify primary personas:
+       ASK: "Which personas does this epic serve?"
+
+  output: epic_personas
+  tool_usage:
+    - Extract: Personas from product brief
+    - Identify: Relevant personas for epic
+
+step_4_break_epic_into_stories:
+  name: Break Epic Features into User Stories
+  action: |
+    FOR each feature in epic:
+
+      1. IDENTIFY user stories:
+         - What user actions does this feature enable?
+         - Can this feature be split into smaller stories?
+         - What are the happy path and edge cases?
+
+      2. GENERATE user story format:
+         "As a [persona]
+          I want [action]
+          So that [benefit/value]"
+
+      3. ASK user for validation:
+         DISPLAY generated stories for feature
+         "Feature: [Feature name]
+
+         Proposed stories:
+         1. As a [persona], I want [action], so that [benefit]
+         2. As a [persona], I want [action], so that [benefit]
+
+         Looks good? Any changes?"
+
+      4. ITERATE based on feedback
+
+      5. CHECK story size:
+         IF story seems too large (>3 days):
+           SUGGEST: "This story might be too large. Should we split it?"
+           OFFER split suggestions
+
+    RESULT: List of user stories for epic
+
+  output: user_stories_list
+  tool_usage:
+    - Generate: User stories from features
+    - Validate: Story size and independence
+
+step_5_define_acceptance_criteria:
+  name: Define Acceptance Criteria (Given/When/Then)
+  action: |
+    IF guided_mode_active:
+       DISPLAY: "✅ Acceptance Criteria
+
+       Criteria define 'done' - when can we ship this story?
+
+       **Format: Given/When/Then (Gherkin)**
+       - Given [context/precondition]
+       - When [action]
+       - Then [expected outcome]
+
+       **Example:**
+       Given I'm on the registration page
+       When I enter valid email and password
+       Then I should see a success message
+       And I should receive a confirmation email
+
+       This format is:
+       - Testable (can be automated)
+       - Clear (no ambiguity)
+       - Complete (covers edge cases)"
+
+    FOR each story:
+
+      1. IDENTIFY test scenarios:
+         - Happy path (normal flow)
+         - Edge cases (boundary conditions)
+         - Error cases (validation failures)
+         - Security cases (authentication, authorization)
+
+      2. GENERATE acceptance criteria:
+         FOR each scenario:
+           WRITE Given/When/Then format
+
+      3. CONSULT experts for validation:
+         - go-expert: Backend acceptance criteria
+         - svelte-expert: Frontend acceptance criteria
+         - postgres-expert: Database acceptance criteria
+         - security-expert: Security requirements
+
+      4. SHOW to user:
+         "Story: [Story title]
+
+         Acceptance Criteria:
+
+         1. Given [context]
+            When [action]
+            Then [outcome]
+
+         2. Given [context]
+            When [action]
+            Then [outcome]
+
+         Complete? Missing any scenarios?"
+
+      5. ITERATE until user approves
+
+  output: stories_with_acceptance_criteria
+  tool_usage:
+    - Generate: Given/When/Then scenarios
+    - Consult: Expert agents for validation
+
+step_6_estimate_story_points:
+  name: Estimate Story Points (Fibonacci)
+  action: |
+    IF guided_mode_active:
+       DISPLAY: "📊 Story Point Estimation
+
+       Story points measure effort/complexity (not time!):
+       - 1 point: Trivial (< 1 hour)
+       - 2 points: Easy (2-4 hours)
+       - 3 points: Medium (4-8 hours, half day)
+       - 5 points: Complex (1-1.5 days)
+       - 8 points: Very complex (2-3 days)
+       - 13 points: Too large! Split the story.
+
+       **What affects points?**
+       - Technical complexity
+       - Unknowns/uncertainty
+       - Dependencies
+       - Testing effort
+
+       **Why Fibonacci?**
+       Larger stories are harder to estimate, so gaps increase."
+
+    FOR each story:
+
+      1. ANALYZE complexity:
+         - Backend work needed (domain, application, infrastructure, presentation)
+         - Frontend work needed (components, routes, API calls)
+         - Database work needed (migrations, queries)
+         - Testing work needed (unit, integration, E2E)
+         - Unknowns/research needed
+
+      2. CONSULT experts for estimation:
+         - arch-enforcer: Architectural complexity
+         - go-expert: Backend effort
+         - svelte-expert: Frontend effort
+         - postgres-expert: Database effort
+
+      3. CALCULATE total complexity:
+         SUM all layer efforts
+         ADD uncertainty factor
+
+      4. MAP to Fibonacci:
+         1-2 hours → 1 point
+         2-4 hours → 2 points
+         4-8 hours → 3 points
+         8-12 hours → 5 points
+         12-24 hours → 8 points
+         > 24 hours → 13 points (TOO LARGE)
+
+      5. SUGGEST estimate:
+         DISPLAY: "Story: [Title]
+                   Complexity analysis:
+                   - Backend: [complexity]
+                   - Frontend: [complexity]
+                   - Database: [complexity]
+                   - Testing: [complexity]
+
+                   Suggested: [X] points"
+
+      6. ASK user: "Does [X] points feel right? (1/2/3/5/8/13)"
+
+      7. IF 13 points:
+           WARN: "⚠️ This story is too large!
+                  Recommended: Split into 2-3 smaller stories.
+                  Would you like suggestions on how to split?"
+
+  output: estimated_stories
+  tool_usage:
+    - Analyze: Story complexity
+    - Consult: Expert agents for effort estimation
+    - Estimate: Map to Fibonacci points
+
+step_7_identify_dependencies:
+  name: Identify Story Dependencies and Blockers
+  action: |
+    FOR each story:
+
+      1. ANALYZE dependencies:
+         - Which stories must complete before this?
+         - Which stories does this block?
+         - External dependencies (APIs, services, data)
+
+      2. IDENTIFY technical dependencies:
+         - Database schema must exist
+         - API endpoint must exist
+         - Authentication must work
+         - Third-party service configured
+
+      3. MARK dependencies:
+         DEPENDS ON:
+         - story-001 (user registration)
+         - Database migration 001
+
+         BLOCKS:
+         - story-005 (user profile)
+
+      4. VALIDATE no circular dependencies:
+         IF circular dependency detected:
+           WARN: "⚠️ Circular dependency: story-A → story-B → story-A
+                  This needs to be resolved."
+
+  output: stories_with_dependencies
+  tool_usage:
+    - Analyze: Story dependencies
+    - Validate: No circular dependencies
+
+step_8_add_technical_notes:
+  name: Add Technical Notes and Implementation Hints
+  action: |
+    FOR each story:
+
+      1. CONSULT expert agents:
+         - go-expert: Backend implementation approach
+         - svelte-expert: Frontend implementation approach
+         - postgres-expert: Database approach
+         - arch-enforcer: Architecture compliance
+
+      2. DOCUMENT technical notes:
+         - Affected files/components
+         - New files to create
+         - Architecture layers involved
+         - Security considerations
+         - Performance considerations
+
+      3. ADD to story document as "Technical Notes" section
+
+  output: stories_with_technical_notes
+  tool_usage:
+    - Consult: Expert agents
+    - Document: Implementation guidance
+
+step_9_create_story_documents:
+  name: Create Story Markdown Documents
+  action: |
+    1. CREATE stories/epic-{id}/ directory
+
+    2. FOR each story:
+
+       GENERATE story ID: story-001, story-002, etc.
+
+       GENERATE story filename:
+         Format: story-{ID}-{title-kebab-case}.md
+         Example: story-001-user-registration.md
+
+       WRITE story document:
+
+       ```markdown
+       # Story: [Title]
+
+       **ID:** story-{ID}
+       **Epic:** [Epic ID and Name]
+       **Priority:** [Must/Should/Could]
+       **Story Points:** [1/2/3/5/8]
+       **Status:** To Do
+
+       ## User Story
+
+       As a [persona]
+       I want [feature/action]
+       So that [benefit/value]
+
+       ## Description
+
+       [2-3 sentence description providing context]
+
+       ## Acceptance Criteria
+
+       1. **Scenario: [Happy Path]**
+          - Given [context]
+          - When [action]
+          - Then [expected outcome]
+
+       2. **Scenario: [Edge Case]**
+          - Given [context]
+          - When [action]
+          - Then [expected outcome]
+
+       3. **Scenario: [Error Case]**
+          - Given [context]
+          - When [action]
+          - Then [expected error message/behavior]
+
+       ## Technical Notes
+
+       **Architecture Layers Affected:**
+       - Domain: [files/entities]
+       - Application: [use cases/services]
+       - Infrastructure: [repositories/external services]
+       - Presentation: [handlers/routes/components]
+
+       **Frontend:**
+       - New components: [list]
+       - Modified components: [list]
+       - New routes: [list]
+
+       **Backend:**
+       - New endpoints: [list]
+       - Modified endpoints: [list]
+       - Business logic: [description]
+
+       **Database:**
+       - Migrations needed: [Yes/No]
+       - Tables affected: [list]
+       - New columns/tables: [list]
+
+       **Security:**
+       - Authentication required: [Yes/No]
+       - Authorization: [permissions needed]
+       - Input validation: [what to validate]
+       - Rate limiting: [if applicable]
+
+       **Performance:**
+       - Expected load: [requests/min]
+       - Caching strategy: [if applicable]
+       - Database indexes: [if needed]
+
+       ## Dependencies
+
+       **Depends On:**
+       - story-{ID}: [Reason]
+       - Migration: [Description]
+       - External: [API/Service]
+
+       **Blocks:**
+       - story-{ID}: [Reason]
+
+       ## Estimation Breakdown
+
+       - Backend development: [hours]
+       - Frontend development: [hours]
+       - Database work: [hours]
+       - Testing (unit + integration + E2E): [hours]
+       - Code review + fixes: [hours]
+       - **Total:** [hours] = [story points] points
+
+       ## Definition of Done
+
+       - [ ] Code implemented following Clean Architecture
+       - [ ] Unit tests written (>80% coverage)
+       - [ ] Integration tests passing
+       - [ ] E2E tests passing
+       - [ ] All acceptance criteria met
+       - [ ] Security audit passed (if auth/payment/DB changes)
+       - [ ] Performance acceptable
+       - [ ] Code review approved
+       - [ ] Documentation updated
+       - [ ] Deployed to staging
+       - [ ] QA testing passed
+
+       ## Notes
+
+       [Any additional context, assumptions, or open questions]
+
+       ---
+
+       **Created:** [Date]
+       **Last Updated:** [Date]
+       **Assignee:** [TBD]
+       ```
+
+    3. SAVE each story document
+
+    4. DISPLAY confirmation:
+       "✅ Created [N] story documents in stories/epic-{id}/"
+
+  output: story_documents_created
+  tool_usage:
+    - Write: Create story markdown files
+    - Validate: All required sections present
+
+step_10_update_backlog:
+  name: Update Product Backlog
+  action: |
+    1. READ or CREATE stories/BACKLOG.md
+
+    2. ADD new stories to backlog:
+
+       ```markdown
+       # Product Backlog
+
+       **Last Updated:** [Date]
+       **Total Stories:** [N]
+       **Total Story Points:** [N]
+
+       ## Sprint-Ready Stories
+
+       | ID | Story | Epic | Priority | Points | Status | Dependencies |
+       |----|-------|------|----------|--------|--------|--------------|
+       | 001 | User Registration | epic-001 | Must | 5 | To Do | None |
+       | 002 | User Login | epic-001 | Must | 5 | To Do | 001 |
+
+       ## Backlog (Prioritized)
+
+       ### Must Have ([N] stories, [N] points)
+
+       - **story-001**: User Registration (5 points)
+         - Epic: User Authentication
+         - Dependencies: None
+         - [View Story](./epic-001/story-001-user-registration.md)
+
+       - **story-002**: User Login (5 points)
+         - Epic: User Authentication
+         - Dependencies: story-001
+         - [View Story](./epic-001/story-002-user-login.md)
+
+       ### Should Have ([N] stories, [N] points)
+
+       [List should have stories]
+
+       ### Could Have ([N] stories, [N] points)
+
+       [List could have stories]
+
+       ---
+
+       ## Velocity Tracking
+
+       - Sprint 1: [points completed] / [points committed]
+       - Sprint 2: [points completed] / [points committed]
+       - Average velocity: [points per sprint]
+
+       ---
+
+       ## Next Steps
+
+       1. Run `/sprint-planning` to plan Sprint 1
+       2. Run `/story-context` for first story
+       3. Start development with `/dev-story`
+       ```
+
+    3. SAVE updated backlog
+
+  output: backlog_updated
+  tool_usage:
+    - Write: Update BACKLOG.md
+    - Sort: Stories by priority and dependencies
+
+step_11_generate_summary:
+  name: Generate Story Creation Summary
+  action: |
+    DISPLAY:
+
+    "
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    🎉 User Stories Created!
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    📊 Summary
+
+    Epic: [Epic Name]
+
+    Stories Created: [N]
+    Total Story Points: [N] points
+
+    Story Size Distribution:
+    - 1 point: [N] stories
+    - 2 points: [N] stories
+    - 3 points: [N] stories
+    - 5 points: [N] stories
+    - 8 points: [N] stories
+
+    Estimated Duration: [X] sprints (assuming [Y] points per sprint)
+
+    📁 Files Created
+
+    - stories/epic-{id}/story-001-[name].md
+    - stories/epic-{id}/story-002-[name].md
+    - ... ([N] total story files)
+    - stories/BACKLOG.md (updated)
+
+    🎯 What's Next?
+
+    1. **Review Stories** 👀
+       - Validate acceptance criteria
+       - Confirm story points
+       - Get team alignment
+
+    2. **Plan Sprint** 🏃
+       Command: /sprint-planning
+       - Select stories for Sprint 1
+       - Define sprint goal
+       - Validate capacity
+
+    3. **Prepare Story Context** 📝
+       Command: /story-context
+       - For first story in sprint
+       - Identify affected files
+       - Document technical approach
+
+    📚 Resources
+
+    - All Stories: stories/epic-{id}/
+    - Backlog: stories/BACKLOG.md
+    - Next Workflow: /sprint-planning
+
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    "
+
+  output: summary_displayed
+
+@success_criteria
+stories_created:
+  condition: All stories have markdown documents
+  validation: Each story has user story, acceptance criteria, estimation
+
+acceptance_criteria_complete:
+  condition: All stories have Given/When/Then scenarios
+  validation: Cover happy path, edge cases, error cases
+
+estimation_complete:
+  condition: All stories have story points (1-8, no 13)
+  validation: Team consensus on estimates
+
+backlog_updated:
+  condition: BACKLOG.md includes all new stories
+  validation: Stories prioritized and dependencies documented
+
+@error_handling
+epic_not_found:
+  action: List available epics and ask user to select
+  retry: true
+
+stories_already_exist:
+  action: Warn user and ask if okay to overwrite or merge
+  retry: true
+
+story_too_large:
+  action: Suggest splitting and offer split suggestions
+  retry: true
+
+@integration_with_workflows
+called_by:
+  - create-epics (natural next step)
+
+calls:
+  - sprint-planning (next step)
+  - story-context (prepare stories)
+  - guided-mode (if beginner)
+  - go-expert (backend estimation)
+  - svelte-expert (frontend estimation)
+  - postgres-expert (database estimation)
+  - arch-enforcer (architecture validation)
+
+next_recommended:
+  - /sprint-planning (organize stories into sprints)
+
+@quality_standards
+story_quality:
+  - Clear user story (As a/I want/So that)
+  - Specific acceptance criteria (Given/When/Then)
+  - Reasonable size (1-8 points, completable in 1-3 days)
+  - Dependencies identified
+  - Technical notes documented
+
+estimation_quality:
+  - Team consensus
+  - Expert agent validation
+  - Complexity factors considered
+  - No 13-point stories (split if needed)
+
+@metadata
+estimated_duration: 1-2 hours per epic
+user_involvement: High (interactive)
+automation_level: High (generates stories with expert consultation)
+beginner_friendly: Yes (guided mode)
+output_format: Markdown documents
+version: 1.0.0
+created: 2025-11-18

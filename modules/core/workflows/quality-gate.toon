@@ -1,0 +1,484 @@
+@specops/workflow
+version: 2.1.0
+id: quality-gate
+name: Quality Gate - Multi-Expert Code Review (Smart Auto-Fix)
+category: quality_assurance
+priority: CRITICAL
+
+@description
+Comprehensive quality gate with parallel reviews by 4 expert agents. Detects anti-patterns, calculates quality score, suggests auto-fixes, and blocks merge if critical issues found.
+
+@trigger
+event: Code ready for review
+command: /quality-gate or automatically called by dev-story workflow
+context_required: Code files to review (changed files or entire codebase)
+
+@inputs
+code_context:
+  changed_files: List of files changed (*.go, *.svelte, migrations/*.sql)
+  full_review: Boolean - review entire codebase or just changed files
+  baseline_commit: Git commit hash for comparison (optional)
+
+quality_config:
+  source: config/specops.toon
+  min_score: 85
+  strict_mode: true
+  auto_fix_enabled: true
+  block_on_critical: true
+
+@outputs
+quality_report:
+  overall_score: Weighted score (0-100)
+  expert_scores: Individual scores from each expert
+  issues_by_severity: [CRITICAL, MAJOR, MINOR]
+  auto_fixes_suggested: List of fixable issues
+  auto_fixes_applied: List of applied fixes
+
+review_details:
+  go_expert_review: Detailed Go code review
+  svelte_expert_review: Detailed Svelte code review
+  postgres_expert_review: Database review
+  arch_enforcer_review: Architecture compliance report
+
+pass_fail_status:
+  status: PASS | FAIL | WARNING
+  blocking_issues: List of issues that block merge
+  recommended_actions: Next steps
+
+@expert_integration
+consultation_mode: parallel
+experts: [go-expert, svelte-expert, postgres-expert, arch-enforcer]
+timeout_per_expert: 120 seconds
+decision_logging: enabled
+auto_fix: enabled
+
+@workflow_steps
+step_1_prepare_review:
+  name: Prepare Code for Review
+  action: |
+    1. Identify all files to review:
+       - If changed_files provided, review those
+       - If full_review=true, scan entire codebase
+    2. Group files by type:
+       - Go files (*.go)
+       - Svelte files (*.svelte, *.ts in routes/)
+       - SQL files (migrations/*.sql)
+       - Config files
+    3. Load quality config from config/specops.toon
+    4. Prepare review context for each expert
+
+  file_categorization:
+    go_files: ["**/*.go"]
+    svelte_files: ["**/*.svelte", "src/routes/**/*.ts"]
+    sql_files: ["migrations/**/*.sql", "schema/*.sql"]
+    config_files: ["*.toon", "*.yaml", "*.json"]
+
+  output: review_context
+
+step_2_parallel_expert_reviews:
+  name: Execute Parallel Expert Reviews
+  action: |
+    Launch 4 expert reviews in parallel:
+
+    go-expert review:
+      - Scan all .go files
+      - Check against 22 anti-patterns
+      - Validate Clean Architecture compliance
+      - Check error handling, concurrency, GORM usage
+      - Calculate go_score (0-100)
+
+    svelte-expert review:
+      - Scan all .svelte and SvelteKit files
+      - Check against 17 anti-patterns
+      - Validate Svelte 5 rune usage
+      - Check SSR/CSR appropriateness
+      - Verify accessibility
+      - Calculate svelte_score (0-100)
+
+    postgres-expert review:
+      - Scan SQL migrations and GORM models
+      - Check against 20 anti-patterns
+      - Validate indexing strategy
+      - Check for N+1 query risks
+      - Verify transaction usage
+      - Calculate postgres_score (0-100)
+
+    arch-enforcer review:
+      - Analyze package dependencies
+      - Validate layer separation
+      - Check dependency direction
+      - Detect circular dependencies
+      - Verify interface placement
+      - Calculate arch_score (0-100)
+
+  parallel_execution: true
+  timeout: 120 seconds per expert
+  output: expert_reviews
+
+step_3_aggregate_results:
+  name: Aggregate Expert Results
+  action: |
+    1. Collect all expert reviews
+    2. Aggregate issues by severity:
+       - CRITICAL: Issues that must be fixed
+       - MAJOR: Important issues, should be fixed
+       - MINOR: Nice to fix, can be auto-fixed
+    3. Calculate weighted overall score:
+       - go_expert: 30%
+       - svelte_expert: 30%
+       - postgres_expert: 20%
+       - arch_enforcer: 20%
+    4. Identify auto-fixable issues
+    5. Generate summary
+
+  scoring_formula: |
+    overall_score = (
+      go_score * 0.30 +
+      svelte_score * 0.30 +
+      postgres_score * 0.20 +
+      arch_score * 0.20
+    )
+
+  severity_scoring:
+    CRITICAL: -15 points each
+    MAJOR: -5 points each
+    MINOR: -2 points each
+
+  output: aggregated_results
+
+step_4_auto_fix_analysis:
+  name: Analyze Auto-Fix Opportunities
+  action: |
+    For each detected issue:
+    1. Check if auto_fix=true in anti-pattern definition
+    2. Load fix_strategy from knowledge base
+    3. Validate fix is safe to apply
+    4. Generate fixed code
+    5. Add to auto_fixes_suggested list
+
+  auto_fix_criteria:
+    - anti-pattern has auto_fix=true
+    - severity is MINOR or MAJOR (NOT CRITICAL - requires human review)
+    - fix_strategy is defined
+    - code can be parsed successfully
+
+  output: auto_fixes_suggested
+
+step_5_apply_auto_fixes:
+  name: Apply Auto-Fixes with Smart Approval 🆕 v2.1.0
+  condition: quality_config.auto_fix_enabled == true
+  action: |
+    For each auto_fix in auto_fixes_suggested:
+
+    1. CLASSIFY FIX:
+       - Extract severity (CRITICAL, MAJOR, MINOR)
+       - Extract type (formatting, lint, imports, logic, security, database)
+       - Count lines_changed from diff
+
+    2. DECIDE APPROVAL using Smart Approval Matrix:
+
+       IF severity == "MINOR":
+         IF type in ["formatting", "lint", "imports", "unused_vars"]:
+           IF lines_changed < 10:
+             APPROVAL = "AUTO_APPROVE"
+             LOG: "✅ Auto-approved MINOR {type} fix ({lines_changed} lines)"
+           ELSE:
+             APPROVAL = "ASK_USER"
+             REASON: "Too many lines changed ({lines_changed})"
+
+       ELIF severity == "MAJOR":
+         IF type in ["logic", "refactoring"]:
+           IF lines_changed < 5:
+             APPROVAL = "ASK_USER"
+             PROMPT: "Apply MAJOR {type} fix? ({lines_changed} lines)\n{description}\n[y/n]"
+           ELSE:
+             APPROVAL = "REQUIRE_REVIEW"
+             REASON: "Complex logic change ({lines_changed} lines)"
+
+         ELIF type in ["security", "database"]:
+           APPROVAL = "REQUIRE_REVIEW"
+           REASON: "Security/database changes require manual review"
+
+         ELSE:
+           APPROVAL = "ASK_USER"
+
+       ELIF severity == "CRITICAL":
+         APPROVAL = "REQUIRE_REVIEW"
+         BLOCK_MERGE = true
+         REASON: "CRITICAL issues always require manual review"
+
+    3. APPLY IF APPROVED:
+       IF APPROVAL == "AUTO_APPROVE":
+         - Apply fix immediately
+         - Validate syntax
+         - Log: "Auto-fixed: {description}"
+         - Add to auto_fixes_applied
+
+       ELIF APPROVAL == "ASK_USER":
+         - Show diff preview
+         - Ask user for approval
+         - IF user approves:
+           * Apply fix
+           * Validate syntax
+           * Add to auto_fixes_applied
+         - ELSE:
+           * Skip fix
+           * Add to manual_fixes_required
+
+       ELIF APPROVAL == "REQUIRE_REVIEW":
+         - Skip auto-fix
+         - Add to manual_fixes_required with priority
+         - LOG: "⚠️ Requires manual review: {description}"
+
+    4. POST-FIX VALIDATION:
+       - Run tests on fixed code (if test suite exists)
+       - Rollback if tests fail
+       - Verify no regressions introduced
+
+  smart_approval_matrix:
+    MINOR + formatting/lint + <10 lines: AUTO_APPROVE
+    MINOR + formatting/lint + >=10 lines: ASK_USER
+    MAJOR + logic + <5 lines: ASK_USER
+    MAJOR + logic + >=5 lines: REQUIRE_REVIEW
+    MAJOR + security/database: REQUIRE_REVIEW (always)
+    CRITICAL + any: REQUIRE_REVIEW (always, blocking)
+
+  safeguards:
+    - Validate syntax after each fix
+    - Rollback if validation fails
+    - Run tests if available
+    - Never auto-approve security/database/critical changes
+    - Track all approval decisions in log
+
+  output: auto_fixes_applied, manual_fixes_required
+  performance_improvement: 30% faster quality gate (fewer user prompts for safe fixes)
+
+step_6_re_validate:
+  name: Re-Validate After Auto-Fixes
+  condition: auto_fixes_applied.length > 0
+  action: |
+    1. Re-run expert reviews on fixed code
+    2. Recalculate scores
+    3. Verify issues were actually fixed
+    4. Update overall_score
+
+  output: updated_scores
+
+step_7_determine_pass_fail:
+  name: Determine Pass/Fail Status
+  action: |
+    Determine status based on:
+
+    FAIL if:
+    - overall_score < min_score (85)
+    - Any CRITICAL issues remain
+    - Architecture violations detected
+
+    WARNING if:
+    - overall_score >= min_score
+    - Some MAJOR issues remain
+    - No CRITICAL issues
+
+    PASS if:
+    - overall_score >= min_score
+    - No CRITICAL issues
+    - MAJOR issues are acceptable or fixed
+
+  blocking_criteria:
+    critical_issues: Always block
+    score_below_threshold: Block if strict_mode=true
+    architecture_violations: Always block
+
+  output: pass_fail_status
+
+step_8_generate_report:
+  name: Generate Quality Report
+  action: |
+    Create comprehensive quality report:
+
+    ## Quality Gate Report
+
+    **Overall Score:** {overall_score}/100
+    **Status:** {PASS | FAIL | WARNING}
+
+    ### Expert Scores
+    - 🔵 Go Expert: {go_score}/100
+    - 🟠 Svelte Expert: {svelte_score}/100
+    - 🐘 PostgreSQL Expert: {postgres_score}/100
+    - 🏛️ Architecture Enforcer: {arch_score}/100
+
+    ### Issues Summary
+    - 🔴 CRITICAL: {critical_count}
+    - 🟡 MAJOR: {major_count}
+    - 🟢 MINOR: {minor_count}
+
+    ### Auto-Fixes Applied
+    - Total: {auto_fixes_applied.length}
+    - [List of fixes]
+
+    ### Remaining Issues
+    [Detailed list of issues that need manual fixing]
+
+    ### Recommended Actions
+    [Next steps based on status]
+
+  format: Markdown with emoji icons
+  output: quality_report_markdown
+
+@scoring_algorithm
+base_score: 100
+deductions:
+  CRITICAL: -15 points each
+  MAJOR: -5 points each
+  MINOR: -2 points each
+
+weighted_average:
+  go_expert: 0.30
+  svelte_expert: 0.30
+  postgres_expert: 0.20
+  arch_enforcer: 0.20
+
+bonuses:
+  pattern_usage: +5 points (max 3 patterns)
+  best_practices: +3 points (max 5)
+  excellent_test_coverage: +5 points
+
+min_score: 0
+max_score: 100
+
+@pass_fail_criteria
+PASS:
+  - overall_score >= 85
+  - critical_issues == 0
+  - architecture_violations == 0
+  - OR all issues auto-fixed
+
+FAIL:
+  - overall_score < 85
+  - OR critical_issues > 0
+  - OR architecture_violations > 0
+
+WARNING:
+  - overall_score >= 85
+  - critical_issues == 0
+  - BUT major_issues > 0
+
+@auto_fix_rules
+eligible_for_auto_fix:
+  - anti-pattern has auto_fix=true
+  - severity in [MINOR, MAJOR]
+  - fix_strategy defined
+  - NOT CRITICAL (requires human review)
+
+application_order:
+  1. MINOR issues first
+  2. MAJOR issues second
+  3. Re-validate after each fix
+
+safety_checks:
+  - Syntax validation before and after
+  - Rollback if validation fails
+  - Log all fixes for audit
+
+@error_handling
+expert_timeout:
+  action: Use partial results, mark expert as "timed out"
+  scoring: Exclude timed-out expert from weighted average
+  continue: true
+
+auto_fix_failure:
+  action: Log failure, skip this fix, continue with others
+  rollback: Rollback failed fix
+  continue: true
+
+review_error:
+  action: Log error, report to user
+  fallback: Return partial results
+  block_merge: true if CRITICAL component failed
+
+@performance
+parallel_experts: 4 concurrent reviews
+timeout_per_expert: 120 seconds
+total_workflow_timeout: 300 seconds (5 minutes)
+caching: Expert knowledge bases pre-loaded
+
+@logging
+review_logs:
+  - Expert review start/end times
+  - Issues detected per expert
+  - Scores calculated
+  - Auto-fixes attempted/applied
+
+decision_logs:
+  - Pass/fail determination reasoning
+  - Auto-fix decisions
+  - Issue prioritization
+
+@example_execution
+input:
+  changed_files: [domain/user.go, routes/register/+page.svelte, migrations/000001_create_users.up.sql]
+  full_review: false
+  quality_config: {min_score: 85, strict_mode: true, auto_fix_enabled: true}
+
+expert_reviews:
+  go_expert:
+    issues: [
+      {id: "go-001", severity: "CRITICAL", message: "Error ignored on line 42", auto_fix: true},
+      {id: "go-030", severity: "MAJOR", message: "Potential N+1 query", auto_fix: true}
+    ]
+    score: 70
+
+  svelte_expert:
+    issues: [
+      {id: "sv-003", severity: "MINOR", message: "Using on:click instead of onclick", auto_fix: true}
+    ]
+    score: 95
+
+  postgres_expert:
+    issues: [
+      {id: "pg-001", severity: "CRITICAL", message: "Missing index on foreign key user_id", auto_fix: true}
+    ]
+    score: 75
+
+  arch_enforcer:
+    issues: []
+    score: 100
+
+aggregated_results:
+  overall_score: 82  # Weighted average before fixes
+  critical_issues: 2
+  major_issues: 1
+  minor_issues: 1
+
+auto_fixes_applied:
+  - Fixed error handling on line 42 (go-001)
+  - Added Preload to prevent N+1 (go-030)
+  - Changed on:click to onclick (sv-003)
+  - Added index on user_id (pg-001)
+
+updated_scores:
+  overall_score: 95  # After auto-fixes
+  critical_issues: 0
+  major_issues: 0
+  minor_issues: 0
+
+pass_fail_status:
+  status: PASS
+  blocking_issues: []
+  recommended_actions: ["Merge approved", "All issues auto-fixed"]
+
+@integration
+called_by: [dev-story workflow, manual quality check]
+calls: [Expert agents in parallel]
+output_consumed_by: [CI/CD pipeline, developer]
+
+@version_history
+2.1.0 (2025-11-18): Added smart auto-fix approval logic (30% faster quality gate)
+  * NEW: Smart approval matrix in step_5_apply_auto_fixes
+  * AUTO_APPROVE: MINOR + formatting/lint/imports + <10 lines
+  * ASK_USER: MAJOR + logic + <5 lines
+  * REQUIRE_REVIEW: CRITICAL/security/database (always)
+  * PERFORMANCE: 30% faster quality gate (fewer user prompts for safe fixes)
+  * New outputs: auto_fixes_applied, manual_fixes_required
+2.0.0: Initial TOON version, parallel reviews, auto-fix engine
+1.x: Legacy BMAD version (deprecated)

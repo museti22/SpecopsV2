@@ -1,0 +1,355 @@
+@specops/template
+version: 2.0.0
+id: product-brief-doc
+name: Product Brief Document Template
+category: documentation
+priority: HIGH
+
+@description
+Product brief template for documenting product vision, target audience, features, and technical approach
+
+@usage
+Used by: product-brief workflow
+Output: docs/product-brief.md
+Purpose: Capture product vision and requirements before architecture/implementation
+
+@template
+---
+# Product Brief: {product-name}
+
+**Date:** {YYYY-MM-DD}
+**Author:** {author-name}
+**Status:** {DRAFT | REVIEW | APPROVED}
+**Version:** {version}
+
+---
+
+## 1. Vision
+
+{Compelling vision statement - what change do you want to create? What's the big picture?}
+
+**2-Year Success Vision:**
+{Imagine 2 years from now, this product is wildly successful. What does the world look like?}
+
+---
+
+## 2. Problem Statement
+
+### 2.1 The Problem
+{What specific problem does this solve? For whom?}
+
+### 2.2 Current Situation
+{How are people solving this today? What workarounds exist? What competitors exist?}
+
+### 2.3 Pain Points
+- **Pain Point 1:** {description} - Severity: {HIGH | MEDIUM | LOW}
+- **Pain Point 2:** {description} - Severity: {HIGH | MEDIUM | LOW}
+- **Pain Point 3:** {description} - Severity: {HIGH | MEDIUM | LOW}
+
+### 2.4 Why Now?
+{Why is this the right time to solve this problem?}
+
+---
+
+## 3. Target Audience
+
+### 3.1 Primary Users
+**User Type:** {user type}
+- **Demographics:** {age, location, role, etc.}
+- **Behavior:** {how they currently work, what tools they use}
+- **Goals:** {what they want to achieve}
+- **Pain Points:** {their specific frustrations}
+
+### 3.2 Secondary Users
+{If applicable - other user types}
+
+### 3.3 User Personas
+#### Persona 1: {Name}
+- **Role:** {job role}
+- **Goals:** {what they want}
+- **Frustrations:** {current problems}
+- **How they'll use the product:** {use cases}
+
+---
+
+## 4. Core Features (MVP Scope)
+
+### 4.1 Must Have (MVP)
+Features without which the product doesn't work:
+
+1. **{Feature 1}**
+   - **Description:** {what it does}
+   - **User Value:** {why it matters}
+   - **Acceptance Criteria:** {how to verify it works}
+
+2. **{Feature 2}**
+   - **Description:** {what it does}
+   - **User Value:** {why it matters}
+   - **Acceptance Criteria:** {how to verify it works}
+
+3. **{Feature 3}**
+   - **Description:** {what it does}
+   - **User Value:** {why it matters}
+   - **Acceptance Criteria:** {how to verify it works}
+
+### 4.2 Should Have (V2)
+Important but not critical for MVP:
+
+- {Feature V2-1}
+- {Feature V2-2}
+- {Feature V2-3}
+
+### 4.3 Could Have (V3)
+Nice-to-have, can wait:
+
+- {Feature V3-1}
+- {Feature V3-2}
+
+### 4.4 Won't Have (Out of Scope)
+Explicitly excluded to maintain focus:
+
+- {Excluded feature 1} - {reason for exclusion}
+- {Excluded feature 2} - {reason for exclusion}
+
+---
+
+## 5. Success Metrics
+
+### 5.1 Business Metrics
+- **Metric 1:** {metric name} - Target: {value} by {date}
+- **Metric 2:** {metric name} - Target: {value} by {date}
+- **Metric 3:** {metric name} - Target: {value} by {date}
+
+**Examples:**
+- Users registered: 1,000 in 6 months
+- Revenue: $10K MRR in 1 year
+- Retention: 80% monthly retention
+
+### 5.2 User Metrics
+- **Engagement:** {what indicates engaged users?}
+- **Satisfaction:** {NPS target, satisfaction score}
+- **Behavior:** {key user behaviors to track}
+
+### 5.3 Technical Metrics
+- **Uptime:** {target uptime percentage}
+- **Performance:** {latency targets, response times}
+- **Quality:** {bug rate, test coverage}
+
+### 5.4 Timeline
+- **Alpha:** {date}
+- **Beta:** {date}
+- **MVP Launch:** {date}
+- **V2:** {date}
+
+---
+
+## 6. Competitive Landscape
+
+### 6.1 Direct Competitors
+#### Competitor 1: {Name}
+- **Strengths:** {what they do well}
+- **Weaknesses:** {their gaps/problems}
+- **Market Position:** {their positioning}
+- **Pricing:** {their pricing model}
+
+#### Competitor 2: {Name}
+{Similar structure...}
+
+### 6.2 Indirect Competitors
+{Alternative solutions - manual processes, spreadsheets, etc.}
+
+### 6.3 Differentiation
+**What makes us different/better:**
+
+1. **Differentiator 1:** {unique value proposition}
+2. **Differentiator 2:** {unique capability}
+3. **Differentiator 3:** {unique approach}
+
+**Our Unfair Advantage:**
+{What can you do that no one else can? Network effects, proprietary tech, unique insights, etc.}
+
+---
+
+## 7. Technical Approach
+
+### 7.1 Recommended Stack
+- **Backend:** {Go + Fiber}
+- **Frontend:** {Svelte 5 + SvelteKit}
+- **Database:** {PostgreSQL}
+- **Infrastructure:** {cloud provider, hosting}
+- **External Services:** {payments, email, etc.}
+
+**Rationale:**
+{Why this stack? What problems does it solve?}
+
+### 7.2 High-Level Architecture
+**Style:** {Clean Architecture, Monolith, Microservices}
+
+{Brief architecture description - layers, components, data flow}
+
+### 7.3 Core Entities
+Key domain entities:
+- **{Entity 1}:** {description}
+- **{Entity 2}:** {description}
+- **{Entity 3}:** {description}
+
+### 7.4 Key Technical Challenges
+1. **Challenge 1:** {description} - Approach: {solution}
+2. **Challenge 2:** {description} - Approach: {solution}
+
+### 7.5 External Integrations
+- **{Integration 1}:** {purpose, API/service}
+- **{Integration 2}:** {purpose, API/service}
+
+---
+
+## 8. Complexity Estimation
+
+### 8.1 Overall Complexity
+**Level:** {LOW | MEDIUM | HIGH | VERY_HIGH}
+
+**Rationale:**
+{Why this complexity level? What factors contribute?}
+
+### 8.2 Estimated Timeline
+- **MVP:** {X weeks/months}
+- **V2:** {+Y weeks/months}
+- **Total:** {Z months to full product}
+
+### 8.3 Team Size Recommendation
+- **Developers:** {number} ({backend/frontend split})
+- **Designer:** {number}
+- **QA:** {number}
+- **DevOps:** {number}
+
+### 8.4 Complexity Breakdown
+
+**LOW** (2-4 weeks):
+- Simple CRUD app
+- < 5 core features
+- No complex integrations
+- Standard stack
+
+**MEDIUM** (1-3 months):
+- Moderate feature set (5-10 features)
+- Some integrations
+- Standard patterns
+- {Your assessment}
+
+**HIGH** (3-6 months):
+- Complex feature set (10-20 features)
+- Multiple integrations
+- Custom patterns needed
+- {Your assessment}
+
+**VERY_HIGH** (6+ months):
+- Very complex (20+ features)
+- Many integrations
+- Novel patterns
+- {Your assessment}
+
+---
+
+## 9. Risks and Challenges
+
+### 9.1 Technical Risks
+- **Risk 1:** {description} - Mitigation: {approach}
+- **Risk 2:** {description} - Mitigation: {approach}
+
+### 9.2 Business Risks
+- **Risk 1:** {description} - Mitigation: {approach}
+- **Risk 2:** {description} - Mitigation: {approach}
+
+### 9.3 Market Risks
+- **Risk 1:** {description} - Mitigation: {approach}
+- **Risk 2:** {description} - Mitigation: {approach}
+
+---
+
+## 10. Go-to-Market Strategy
+
+### 10.1 Launch Plan
+{How will you launch? Beta, phased rollout, big bang?}
+
+### 10.2 Early Adopters
+{Who are the first users? How will you find them?}
+
+### 10.3 Marketing Channels
+- {Channel 1}
+- {Channel 2}
+- {Channel 3}
+
+### 10.4 Pricing Model
+{Freemium, subscription, one-time, usage-based, etc.}
+
+---
+
+## 11. Expert Recommendations
+
+### 11.1 Architecture Expert (arch-enforcer)
+{High-level architecture recommendations}
+
+### 11.2 Go Expert (go-expert)
+{Backend patterns and recommendations}
+
+### 11.3 Svelte Expert (svelte-expert)
+{Frontend approach and recommendations}
+
+### 11.4 PostgreSQL Expert (postgres-expert)
+{Database schema and optimization recommendations}
+
+---
+
+## 12. Next Steps
+
+### 12.1 Immediate Actions
+1. {Action 1}
+2. {Action 2}
+3. {Action 3}
+
+### 12.2 Recommended Next Workflow
+**Primary:** {architecture | PRD | dev-story}
+
+**Rationale:** {why this is the next step}
+
+### 12.3 Open Questions
+- {Question 1 that needs answering}
+- {Question 2 that needs answering}
+
+---
+
+## 13. Appendix
+
+### 13.1 User Research
+{Links to user interviews, surveys, research}
+
+### 13.2 Market Analysis
+{Links to market research, competitor analysis}
+
+### 13.3 Design Mockups
+{Links to Figma, wireframes, prototypes}
+
+---
+
+**Document Version:** {version}
+**Last Updated:** {YYYY-MM-DD}
+**Next Review:** {YYYY-MM-DD}
+**Approved By:** {approver-name}
+---
+
+@field_definitions
+product-name: "Name of the product"
+author-name: "Person who created this brief"
+version: "Document version (e.g., 1.0.0)"
+
+@validation_rules
+required_sections: [Vision, Problem Statement, Target Audience, Core Features, Success Metrics, Competitive Landscape]
+optional_sections: [Technical Approach, Complexity Estimation, Risks, Go-to-Market, Expert Recommendations]
+
+@integration
+generated_by: product-brief workflow
+consumed_by: [architecture workflow, PRD creation, stakeholders]
+format: Markdown
+
+@version_history
+2.0.0: Initial TOON template version with expert recommendations

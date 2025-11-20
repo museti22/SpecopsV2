@@ -1,0 +1,194 @@
+@specops/workflow
+version: 2.0.0
+id: storytelling
+name: Story Crafting with Proven Frameworks
+category: creative
+priority: MEDIUM
+module: creative
+
+@description
+Craft compelling narratives using proven story frameworks - for product pitches, marketing, presentations, or creative writing
+
+@trigger
+event: User wants to craft a story
+command: /story or "craft story"
+context_required: Story purpose and basic idea
+
+@inputs
+story_context:
+  purpose: {pitch | marketing | presentation | creative_writing | case_study}
+  audience: Who will hear/read this story
+  message: Core message or transformation
+  format: {written | spoken | video | interactive}
+
+story_elements:
+  protagonist: Who is the hero?
+  problem: What challenge do they face?
+  solution: How is it resolved?
+  transformation: What changes?
+
+@outputs
+story_draft:
+  framework_used: Which framework was applied
+  story_text: Complete story draft
+  structure_notes: How story follows framework
+  emotional_arc: Tension and resolution points
+
+refinement_suggestions:
+  strengths: What works well
+  improvements: What could be better
+  next_steps: How to polish
+
+@expert_integration
+consultation_mode: interactive
+primary_expert: storyteller
+decision_logging: enabled
+
+@workflow_steps
+step_1_understand_context:
+  name: Understand Story Purpose
+  action: |
+    Ask key questions:
+    - What's the purpose? (sell, inspire, inform, entertain)
+    - Who's the audience?
+    - What's the one thing they should remember?
+    - What emotion do you want to evoke?
+    - What's the setting/context?
+
+  output: story_context
+
+step_2_choose_framework:
+  name: Choose Story Framework
+  action: |
+    Select framework based on purpose:
+
+    HERO'S JOURNEY (pitches, transformation):
+    - Ordinary World → Call to Adventure → Challenges → Transformation → Return
+
+    STORY SPINE (quick stories, presentations):
+    - Once upon a time...
+    - Every day...
+    - But one day...
+    - Because of that...
+    - Until finally...
+
+    PROBLEM-SOLUTION-BENEFIT (marketing):
+    - Problem: Pain point
+    - Solution: Your product/approach
+    - Benefit: Transformation achieved
+
+    THREE-ACT (creative writing):
+    - Act 1: Setup (introduce characters, world, conflict)
+    - Act 2: Confrontation (obstacles, tension rises)
+    - Act 3: Resolution (climax, resolution, new normal)
+
+    PIXAR PITCH:
+    - Once upon a time...
+    - Every day...
+    - One day...
+    - Because of that...
+    - Because of that...
+    - Until finally...
+
+  output: selected_framework
+
+step_3_develop_characters:
+  name: Develop Protagonist
+  action: |
+    Define your hero:
+    - Who are they? (demographics, role, traits)
+    - What do they want? (goal, desire)
+    - What's blocking them? (obstacle, antagonist)
+    - What's at stake? (what do they lose if they fail?)
+    - How will they change? (transformation)
+
+  output: character_profile
+
+step_4_craft_narrative:
+  name: Craft Story Using Framework
+  action: |
+    Write story following chosen framework
+    storyteller agent guides:
+    - Opening hook (grab attention)
+    - Build tension (escalate conflict)
+    - Climax (peak moment)
+    - Resolution (transformation, new normal)
+    - Call to action (what should audience do?)
+
+  output: story_draft
+
+step_5_refine:
+  name: Refine and Polish
+  action: |
+    Improve story:
+    - Strengthen emotional arc
+    - Add sensory details
+    - Show don't tell
+    - Cut unnecessary parts
+    - Improve transitions
+    - Enhance dialogue (if applicable)
+
+  output: refined_story
+
+@story_frameworks
+heros_journey:
+  structure: |
+    1. Ordinary World (status quo)
+    2. Call to Adventure (opportunity appears)
+    3. Refusal of Call (doubt, fear)
+    4. Meeting Mentor (guidance)
+    5. Crossing Threshold (commit)
+    6. Tests, Allies, Enemies
+    7. Approach (prepare for big challenge)
+    8. Ordeal (face biggest fear)
+    9. Reward (gain something valuable)
+    10. Road Back (return changed)
+    11. Resurrection (final test)
+    12. Return with Elixir (share transformation)
+
+story_spine:
+  structure: |
+    Once upon a time... [setup]
+    Every day... [routine]
+    But one day... [inciting incident]
+    Because of that... [consequence]
+    Because of that... [escalation]
+    Until finally... [climax]
+    And ever since... [resolution]
+
+problem_solution_benefit:
+  structure: |
+    PROBLEM: Customer pain point (relatable, specific)
+    SOLUTION: How you solved it (your product/approach)
+    BENEFIT: Transformation achieved (measurable results)
+
+@success_criteria
+story_complete: Full story draft created
+framework_followed: Clear structure using chosen framework
+emotional_arc: Tension and resolution points identified
+audience_appropriate: Language and tone fit audience
+
+@example_story
+input:
+  purpose: Product pitch
+  audience: Potential customers (small business owners)
+  message: "Our invoicing software saves time and reduces errors"
+  framework: Problem-Solution-Benefit
+
+output_story: |
+  PROBLEM:
+  Meet Sarah, owner of a growing bakery. Every month, she spent hours creating invoices in Excel - copying customer info, calculating totals, tracking payments. One mistake meant angry customers and delayed payments.
+
+  SOLUTION:
+  Sarah discovered FlowInvoice. In 5 minutes, she created her first professional invoice. The software remembered her customers, calculated taxes automatically, and even sent payment reminders.
+
+  BENEFIT:
+  Today, Sarah spends 30 minutes a month on invoicing instead of 10 hours. She's reduced payment errors to zero and gets paid 40% faster. That's 9.5 hours back to bake, not balance spreadsheets.
+
+@integration
+called_by: [Manual request, marketing workflow, pitch preparation]
+calls: [storyteller agent]
+output_consumed_by: [Presentations, marketing materials, pitches]
+
+@version_history
+2.0.0: Initial TOON version for creative module

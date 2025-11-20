@@ -1,0 +1,1479 @@
+@specops/workflow
+version: 2.1.0
+id: prerequisites-validator
+name: Prerequisites Validator
+category: validation
+priority: HIGH
+
+@description
+Validates that all required tools and dependencies are installed and properly configured for SpecOps v2 development. Automatically detects environment, checks versions, and provides installation instructions. Adapts explanations based on user level (beginner/intermediate/advanced) to demystify technical concepts. Used by setup-wizard and can be run standalone.
+
+@trigger
+event: System prerequisites need to be validated
+command: /prerequisites-validator or called by setup-wizard
+context_required: Any directory (can run before project creation)
+
+@inputs
+auto_install:
+  type: boolean
+  default: false
+  description: Automatically install missing prerequisites (requires user confirmation)
+
+skip_optional:
+  type: boolean
+  default: false
+  description: Skip optional tools (only check required tools)
+
+verbose:
+  type: boolean
+  default: false
+  description: Show detailed version information and paths
+
+environment:
+  type: enum
+  values: [windows, wsl, macos, linux, auto]
+  default: auto
+  description: Target environment (auto-detect if not specified)
+
+@outputs
+validation_report:
+  format: markdown
+  sections:
+    - environment_details
+    - required_tools_status
+    - optional_tools_status
+    - installation_instructions
+    - troubleshooting_tips
+
+prerequisites_met:
+  all_required: boolean (all required tools installed and correct version)
+  all_optional: boolean (all optional tools installed)
+  ready_for_development: boolean (can proceed with setup-wizard)
+
+missing_tools:
+  required: array of tool names
+  optional: array of tool names
+
+@expert_integration
+guided_mode_role: explain_technical_concepts_for_beginners
+guided_mode_conditions:
+  - user_level == beginner (from config)
+  - user explicitly requests --guided flag
+adaptive_explanations: true (adjust technical detail based on user_level)
+explanation_focus: Demystify technical jargon (Docker, Git, ports, etc.)
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  action: |
+    1. CHECK for user_level in .specops/config.toon:
+       - Read @user_preferences section
+       - Get user_level (beginner | intermediate | advanced)
+       - Get guided_mode_enabled setting
+
+    2. IF user_level NOT found:
+         ASK: "What's your experience with development tools?
+               - 🌱 New to development (explain technical concepts)
+               - 🌿 Some experience (familiar with basics)
+               - 🌳 Experienced developer (skip explanations)"
+         SET user_level based on answer
+         SAVE to config for next time
+
+    3. IF user_level == beginner OR user explicitly requests --guided:
+         ACTIVATE guided-mode agent
+         SET explanation_style = educational_with_technical_concepts
+         SET explain_jargon = true (Docker, Git, Node.js, ports, etc.)
+
+         DISPLAY: "🌱 Guided mode activated for prerequisites check!
+                   I'll explain what each tool does and why you need it. 🎓"
+
+       ELIF user_level == intermediate:
+         SET explanation_style = balanced
+         SET explain_key_concepts = true
+
+         DISPLAY: "🌿 Balanced mode - I'll explain key technical concepts."
+
+       ELSE: # advanced
+         SET explanation_style = concise
+         SET skip_explanations = true
+
+         DISPLAY: "🌳 Expert mode - Let's validate efficiently."
+
+    4. CONFIGURE guided-mode if active:
+       - explain_technical_terms = true (Docker, containers, ports, etc.)
+       - provide_analogies = true (for complex concepts)
+       - explain_why_needed = true (why each tool is required)
+
+  output: user_level, guided_mode_active, workflow_config
+  critical: This determines how technical concepts are explained
+
+step_1_detect_environment:
+  name: Detect Operating Environment
+  action: |
+    Detect operating system and environment details:
+
+    🔍 Detecting your environment...
+
+    1. Detect OS:
+       Run commands based on platform:
+       - Windows: ver or wmic os get caption
+       - Unix-like: uname -a
+
+    2. Determine platform type:
+       - windows-native: Native Windows (PowerShell/CMD)
+       - windows-wsl: Windows Subsystem for Linux
+       - macos: macOS (Darwin)
+       - linux: Native Linux
+
+    3. Detect WSL (if Windows):
+       Check for WSL indicators:
+       - uname -r contains "microsoft" or "WSL"
+       - /proc/version contains "Microsoft"
+       - Check: cat /proc/version | grep -i microsoft
+
+    4. Detect Linux distribution (if Linux or WSL):
+       - Check: cat /etc/os-release
+       - Extract: NAME, VERSION, ID
+       - Common: Ubuntu, Debian, Fedora, Arch, CentOS
+
+    5. Detect package manager:
+       Check availability in order:
+       - macOS: brew (Homebrew)
+       - Windows: choco (Chocolatey), winget (Windows Package Manager)
+       - Debian/Ubuntu: apt, apt-get
+       - Fedora/RHEL: dnf, yum
+       - Arch: pacman
+       - Alpine: apk
+
+    6. Detect shell:
+       - Check: echo $SHELL
+       - Common: bash, zsh, fish, PowerShell
+
+    7. Detect architecture:
+       - Check: uname -m or arch
+       - Values: x86_64, amd64, arm64, aarch64
+
+    Display results:
+    📋 Environment Detected:
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    OS:               {os_name} {os_version}
+    Platform:         {platform_type}
+    Architecture:     {architecture}
+    Shell:            {shell_name}
+    Package Manager:  {package_manager}
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    Example outputs:
+    - Windows 11 (WSL Ubuntu 22.04), x86_64, bash, apt
+    - macOS Sonoma 14.2, arm64 (M2), zsh, brew
+    - Ubuntu 22.04 LTS, x86_64, bash, apt
+    - Fedora 39, x86_64, bash, dnf
+  output: environment_info
+  tool_usage:
+    - Bash: Run detection commands (uname, cat /etc/os-release, etc.)
+
+step_2_check_docker:
+  name: Check Docker
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_checks: |
+      "📚 Understanding Docker
+
+      **What is Docker?**
+      Docker is a tool that lets you run applications in 'containers' - isolated
+      environments that contain everything the app needs to run.
+
+      **The Restaurant Kitchen Analogy:**
+      Think of Docker like a food truck:
+      - **Traditional deployment** = Restaurant kitchen (needs full setup, can't move easily)
+      - **Docker container** = Food truck (self-contained, runs anywhere)
+
+      **Why SpecOps v2 Needs Docker:**
+
+      1. **Consistency** 🎯
+         Your app runs the same on your laptop, your coworker's laptop, and the server.
+         No more 'works on my machine' problems!
+
+      2. **Isolation** 🔒
+         Each app gets its own environment (database, files, settings).
+         Multiple projects can run without conflicting.
+
+      3. **Easy Setup** ⚡
+         Instead of installing PostgreSQL, Redis, and Nginx separately:
+         → Run one command: `docker compose up`
+         → Everything starts automatically!
+
+      **What's Inside a Container:**
+      - Your code (Go backend, Svelte frontend)
+      - Runtime (Node.js, Go binary)
+      - Database (PostgreSQL)
+      - All dependencies
+      → All packaged together, ready to run
+
+      **Docker vs Docker Desktop:**
+      - **Docker Engine**: The core tool (command-line)
+      - **Docker Desktop**: User-friendly app for Windows/Mac (includes Docker Engine)
+      - **Docker Compose**: Tool to run multiple containers together (backend + database + frontend)
+
+      **Real Example:**
+      Without Docker:
+      1. Install PostgreSQL (30 minutes, configuration nightmare)
+      2. Install Redis (15 minutes)
+      3. Install Nginx (configure reverse proxy, ports, SSL)
+      4. Set up environment variables
+      5. Debug version conflicts
+      → Total: 2+ hours of setup
+
+      With Docker:
+      1. Run: `docker compose up`
+      → Total: 2 minutes, works perfectly
+
+      Now let's check if Docker is installed! 🐳"
+
+  action: |
+    Validate Docker installation and version:
+
+    🐳 Checking Docker...
+
+    1. Check if Docker is installed:
+       Command: docker --version
+       Expected output: Docker version XX.XX.XX
+
+    2. Check Docker daemon status:
+       Try: docker ps
+       - If success: Docker daemon is running ✅
+       - If "Cannot connect to Docker daemon": Docker not running ⚠️
+       - If "command not found": Docker not installed ❌
+
+    3. Check Docker Compose:
+       Command: docker compose version OR docker-compose --version
+       - Prefer: docker compose (new CLI, built-in)
+       - Fallback: docker-compose (legacy, standalone)
+       Expected: v2.20.0+ (new) or v1.29.0+ (legacy)
+
+    4. Parse version:
+       Required: Docker Engine 24.0.0+ (released June 2023)
+       Recommended: Docker Engine 25.0.0+ (latest)
+
+    5. Check Docker Desktop (if Windows or macOS):
+       - Windows: Check for Docker Desktop process
+       - macOS: Check: open -a Docker (or Docker app running)
+       - Display: Docker Desktop detected ✅
+
+    6. Check Docker context:
+       Command: docker context ls
+       - Should show "default" or "desktop-linux" as current
+
+    Display results:
+    Status: ✅ INSTALLED  or  ❌ NOT FOUND  or  ⚠️ OUTDATED
+    Version: Docker version 25.0.5, build 5dc9bcc
+    Compose: Docker Compose version v2.24.6
+    Daemon: ✅ Running  or  ❌ Not running
+
+    If Docker not installed:
+    ❌ Docker is NOT installed.
+
+    📥 Installation Instructions:
+
+    [Windows]
+    1. Download Docker Desktop for Windows:
+       https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe
+
+    2. Run installer and follow the wizard.
+
+    3. After installation, Docker Desktop will start automatically.
+
+    4. Verify: docker --version
+
+    [macOS]
+    Option 1 - Homebrew (recommended):
+    brew install --cask docker
+
+    Option 2 - Manual:
+    1. Download Docker Desktop for Mac:
+       - Intel: https://desktop.docker.com/mac/main/amd64/Docker.dmg
+       - Apple Silicon: https://desktop.docker.com/mac/main/arm64/Docker.dmg
+
+    2. Open Docker.dmg and drag to Applications.
+
+    3. Launch Docker from Applications.
+
+    4. Verify: docker --version
+
+    [Linux]
+    Ubuntu/Debian:
+    curl -fsSL https://get.docker.com -o get-docker.sh
+    sudo sh get-docker.sh
+    sudo usermod -aG docker $USER
+    newgrp docker
+
+    Fedora:
+    sudo dnf install docker
+    sudo systemctl start docker
+    sudo systemctl enable docker
+    sudo usermod -aG docker $USER
+
+    Arch:
+    sudo pacman -S docker docker-compose
+    sudo systemctl start docker
+    sudo systemctl enable docker
+    sudo usermod -aG docker $USER
+
+    Verify: docker --version
+
+    If Docker daemon not running:
+    ⚠️ Docker is installed but not running.
+
+    To start Docker:
+    - Windows/macOS: Start "Docker Desktop" application
+    - Linux: sudo systemctl start docker
+
+  output: docker_status
+  validation:
+    required: true
+    min_version: "24.0.0"
+    recommended_version: "25.0.0"
+  tool_usage:
+    - Bash: docker --version, docker ps, docker compose version
+
+step_3_check_git:
+  name: Check Git
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_checks: |
+      "📚 Understanding Git
+
+      **What is Git?**
+      Git is version control software - it tracks changes to your code over time,
+      like 'Track Changes' in Word, but way more powerful.
+
+      **The Save Game Analogy:**
+      Think of Git like save points in a video game:
+      - **Git commit** = Save point (capture current state)
+      - **Git branch** = Parallel universe (try different approach without affecting main game)
+      - **Git push** = Upload save to cloud (share with team)
+      - **Git pull** = Download latest save from cloud (get team's changes)
+
+      **Why You Need Git:**
+
+      1. **Time Machine** ⏰
+         Made a mistake? Go back to any previous version.
+         - See what changed: `git diff`
+         - Undo changes: `git revert`
+         - Find who changed what: `git blame` (not as mean as it sounds!)
+
+      2. **Collaboration** 👥
+         Work with teammates without overwriting each other's code.
+         - Everyone works on own branch
+         - Merge changes together
+         - Resolve conflicts when two people edit same file
+
+      3. **Backup** 💾
+         Your code lives on GitHub/GitLab (remote server).
+         - Laptop dies? Code is safe on GitHub
+         - Switch computers? Clone repository anywhere
+
+      4. **History** 📜
+         Every change is documented:
+         - Who made the change?
+         - When did they make it?
+         - Why did they make it? (commit message)
+
+      **Git Workflow Example:**
+      ```
+      1. Clone repository:      git clone https://github.com/user/project
+      2. Create feature branch: git checkout -b add-login
+      3. Make changes:          (edit files)
+      4. Save changes:          git add . && git commit -m 'Add login'
+      5. Upload to GitHub:      git push origin add-login
+      6. Create Pull Request:   (on GitHub, merge to main)
+      ```
+
+      **Git vs GitHub:**
+      - **Git** = The tool (runs on your computer)
+      - **GitHub** = Cloud service (hosts your code online, like Dropbox for code)
+      - **Other options**: GitLab, Bitbucket (same idea as GitHub)
+
+      **You Don't Need to Master Git Right Away:**
+      For beginners, you only need 5 commands:
+      1. `git clone` - Download repository
+      2. `git add .` - Stage changes
+      3. `git commit -m 'message'` - Save changes
+      4. `git push` - Upload to remote
+      5. `git pull` - Download latest changes
+
+      SpecOps v2 will help you with Git workflow!
+
+      Now let's check if Git is installed! 🔧"
+
+  action: |
+    Validate Git installation and version:
+
+    🔧 Checking Git...
+
+    1. Check if Git is installed:
+       Command: git --version
+       Expected: git version X.XX.X
+
+    2. Parse version:
+       Required: Git 2.30.0+ (released December 2020)
+       Recommended: Git 2.40.0+ (latest stable)
+
+    3. Check Git configuration:
+       - git config user.name
+       - git config user.email
+       - If not configured: Show setup instructions
+
+    Display results:
+    Status: ✅ INSTALLED  or  ❌ NOT FOUND  or  ⚠️ OUTDATED
+    Version: git version 2.43.0
+    User: John Doe <john@example.com>  or  ⚠️ Not configured
+
+    If Git not installed:
+    ❌ Git is NOT installed.
+
+    📥 Installation Instructions:
+
+    [Windows]
+    Option 1 - Winget (recommended):
+    winget install Git.Git
+
+    Option 2 - Chocolatey:
+    choco install git
+
+    Option 3 - Manual:
+    Download: https://git-scm.com/download/win
+    Run installer with default settings.
+
+    [WSL/Linux]
+    Ubuntu/Debian:
+    sudo apt update && sudo apt install git
+
+    Fedora:
+    sudo dnf install git
+
+    Arch:
+    sudo pacman -S git
+
+    [macOS]
+    Option 1 - Homebrew (recommended):
+    brew install git
+
+    Option 2 - Xcode Command Line Tools:
+    xcode-select --install
+
+    Verify: git --version
+
+    If Git not configured:
+    ⚠️ Git is installed but not configured.
+
+    Configure Git:
+    git config --global user.name "Your Name"
+    git config --global user.email "your.email@example.com"
+
+  output: git_status
+  validation:
+    required: true
+    min_version: "2.30.0"
+    recommended_version: "2.40.0"
+  tool_usage:
+    - Bash: git --version, git config
+
+step_4_check_nodejs:
+  name: Check Node.js
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_checks: |
+      "📚 Understanding Node.js
+
+      **What is Node.js?**
+      Node.js is a JavaScript runtime - it lets you run JavaScript on your computer
+      (not just in web browsers). It's what powers the frontend build tools.
+
+      **Simple Explanation:**
+      - **JavaScript in browser**: Runs on user's computer (makes web pages interactive)
+      - **Node.js**: Runs JavaScript on YOUR computer (for build tools, dev servers)
+
+      **Why SpecOps v2 Needs Node.js:**
+
+      1. **Build Frontend** 🏗️
+         Svelte code needs to be 'compiled' (transformed) into HTML/CSS/JS
+         - **Vite**: Development server (instant hot reload)
+         - **SvelteKit**: Build tool (creates optimized production bundles)
+         → Both run on Node.js!
+
+      2. **Package Management** 📦
+         Install frontend libraries (like Tailwind CSS, chart libraries, etc.)
+         - **npm**: Package manager (comes with Node.js)
+         - **node_modules**: Where packages are installed
+         - **package.json**: List of packages your project needs
+
+      3. **Development Server** 🌐
+         Run local dev server to preview your app:
+         - Visit: http://localhost:3000
+         - See changes instantly (hot reload)
+         - No need to upload to real server for testing
+
+      **What is npm?**
+      npm (Node Package Manager) comes with Node.js. Think of it like:
+      - **App Store** for JavaScript libraries
+      - Over 2 million packages available
+      - Install with one command: `npm install package-name`
+
+      **Node.js Versions:**
+      - **LTS (Long Term Support)**: Stable, recommended for most users
+      - **Current**: Latest features, may have bugs
+      - **SpecOps requirement**: Node.js 24 LTS (stable, well-tested)
+
+      **What is nvm?**
+      nvm (Node Version Manager) lets you switch between Node.js versions easily.
+
+      Why it's useful:
+      - Project A needs Node.js 18
+      - Project B needs Node.js 24
+      - Switch with one command: `nvm use 18` or `nvm use 24`
+
+      **Real Example:**
+      Without Node.js:
+      ❌ Can't run Svelte development server
+      ❌ Can't build frontend for production
+      ❌ Can't install frontend packages
+
+      With Node.js:
+      ✅ Run: `npm run dev` → frontend starts on localhost:3000
+      ✅ Run: `npm run build` → creates optimized production bundle
+      ✅ Run: `npm install` → installs all packages
+
+      Now let's check if Node.js is installed! 📦"
+
+  action: |
+    Validate Node.js installation and version:
+
+    📦 Checking Node.js...
+
+    1. Check if Node.js is installed:
+       Command: node --version
+       Expected: vXX.XX.X
+
+    2. Check npm (comes with Node.js):
+       Command: npm --version
+       Expected: X.XX.X
+
+    3. Parse versions:
+       Required: Node.js 24.11.1 LTS (latest LTS)
+       Minimum: Node.js 24.11.1.0.0 (older LTS)
+       npm: 10.0.0+ (comes with Node 24)
+
+    4. Check if nvm is installed (optional but recommended):
+       Command: nvm --version
+       - If installed: ✅ nvm detected (version manager)
+       - Benefit: Easy Node.js version switching
+
+    5. Check global packages (optional):
+       npm list -g --depth=0
+       - Look for: pnpm, yarn (alternative package managers)
+
+    Display results:
+    Status: ✅ INSTALLED  or  ❌ NOT FOUND  or  ⚠️ OUTDATED
+    Version: v20.11.0 (LTS)
+    npm:     10.2.4
+    nvm:     ✅ v0.39.7  or  - Not installed (optional)
+
+    If Node.js not installed:
+    ❌ Node.js is NOT installed.
+
+    📥 Installation Instructions:
+
+    [Recommended - Using nvm (Node Version Manager)]
+
+    Windows (nvm-windows):
+    1. Download nvm-windows:
+       https://github.com/coreybutler/nvm-windows/releases
+       Download: nvm-setup.exe
+
+    2. Run installer.
+
+    3. Install Node.js 24.11.1 LTS:
+       nvm install 20
+       nvm use 20
+
+    4. Verify:
+       node --version
+       npm --version
+
+    WSL/Linux/macOS (nvm):
+    1. Install nvm:
+       curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
+
+    2. Reload shell:
+       source ~/.bashrc  # or source ~/.zshrc for zsh
+
+    3. Install Node.js 24.11.1 LTS:
+       nvm install 20
+       nvm use 20
+       nvm alias default 20
+
+    4. Verify:
+       node --version
+       npm --version
+
+    [Alternative - Direct Installation]
+
+    Windows:
+    Download Node.js 24.11.1 LTS:
+    https://nodejs.org/en/download/
+    Run installer with default settings.
+
+    macOS:
+    brew install node@20
+    brew link node@20
+
+    Ubuntu/Debian:
+    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+
+    Fedora:
+    sudo dnf module install nodejs:20
+
+    Verify: node --version && npm --version
+
+    If Node.js outdated:
+    ⚠️ Node.js version is outdated (found: vXX.XX.X, required: v20.0.0+).
+
+    Update Node.js:
+    - With nvm: nvm install 20 && nvm use 20
+    - Without nvm: Download latest from https://nodejs.org/
+
+  output: nodejs_status
+  validation:
+    required: true
+    min_version: "20.0.0"
+    recommended_version: "24.11.1"
+    npm_min_version: "10.0.0"
+  tool_usage:
+    - Bash: node --version, npm --version, nvm --version
+
+step_5_check_go:
+  name: Check Go
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_checks: |
+      "📚 Understanding Go (Golang)
+
+      **What is Go?**
+      Go (also called Golang) is a programming language created by Google in 2009.
+      It's what we use to write the backend (server-side code) for SpecOps v2.
+
+      **Why Go for Backend?**
+
+      1. **Fast** 🚀
+         - Compiled language (converted to machine code before running)
+         - Runs directly on computer (no interpreter needed)
+         - Performance similar to C/C++, but easier to write
+
+      2. **Simple** 🎯
+         - Clean, readable syntax (looks like Python, fast like C)
+         - Only 25 keywords (Python has 35, Java has 50+)
+         - Designed to be easy to learn
+
+      3. **Built for Web APIs** 🌐
+         - Excellent for building REST APIs (what frontend talks to)
+         - Great concurrency support (handle many requests simultaneously)
+         - Standard library includes HTTP server (no framework required!)
+
+      4. **Reliable** 🛡️
+         - Strong type system (catches errors before running)
+         - Excellent error handling
+         - Built-in testing framework
+         - Memory safety (no manual memory management)
+
+      **What Does 'Backend' Mean?**
+      - **Frontend** (Svelte): What user sees and interacts with (UI)
+      - **Backend** (Go): Server that handles logic, database, business rules
+      - **API**: How frontend and backend talk to each other
+
+      Example:
+      User clicks 'Login' button:
+      1. **Frontend (Svelte)**: Sends username + password to backend
+      2. **Backend (Go)**: Checks database, validates password
+      3. **Backend (Go)**: Sends response (success or error)
+      4. **Frontend (Svelte)**: Shows dashboard or error message
+
+      **What is Fiber?**
+      Fiber is a web framework for Go (like Express.js for Node.js):
+      - Makes building APIs easier
+      - Handles routing (which URL goes where)
+      - Provides middleware (logging, CORS, authentication)
+      - Fast and lightweight
+
+      **Real Example - API Endpoint in Go:**
+      ```go
+      // Create user endpoint
+      app.Post('/api/users', func(c *fiber.Ctx) error {
+          // 1. Parse request body (user data from frontend)
+          // 2. Validate data (email format, password strength)
+          // 3. Hash password (security)
+          // 4. Save to database (PostgreSQL)
+          // 5. Return response (success or error)
+      })
+      ```
+
+      **Why Not Other Languages?**
+      - **Python**: Slower, needs more resources
+      - **Node.js**: JavaScript everywhere is convenient, but Go is faster
+      - **Java**: More verbose, heavier memory footprint
+      - **Rust**: Steeper learning curve
+      → **Go**: Best balance of speed, simplicity, and developer experience
+
+      **What You'll Build with Go:**
+      - REST API endpoints (CRUD operations)
+      - Authentication (login, JWT tokens)
+      - Business logic (validation, rules)
+      - Database queries (with GORM)
+      - Background jobs (email, processing)
+
+      **Go Ecosystem:**
+      - **GORM**: ORM for database (like Prisma, but for Go)
+      - **Fiber**: Web framework (fast HTTP server)
+      - **testify**: Testing library (assertions, mocks)
+      - **go mod**: Package manager (like npm for Go)
+
+      Now let's check if Go is installed! 🐹"
+
+  action: |
+    Validate Go installation and version:
+
+    🐹 Checking Go...
+
+    1. Check if Go is installed:
+       Command: go version
+       Expected: go version goX.XX.X {os}/{arch}
+
+    2. Parse version:
+       Required: Go 1.25.4.0+ (minimum supported)
+       Recommended: Go 1.25.4 (latest stable)
+
+    3. Check GOPATH and GOROOT:
+       - go env GOPATH
+       - go env GOROOT
+       - Verify directories exist
+
+    4. Check if Go modules enabled:
+       - go env GO111MODULE
+       - Should be: on or auto (default since Go 1.16)
+
+    5. Test Go installation:
+       - Try: go version (should work without errors)
+
+    Display results:
+    Status: ✅ INSTALLED  or  ❌ NOT FOUND  or  ⚠️ OUTDATED
+    Version: go version go1.22.0 linux/amd64
+    GOPATH:  /home/user/go
+    GOROOT:  /usr/local/go
+
+    If Go not installed:
+    ❌ Go is NOT installed.
+
+    📥 Installation Instructions:
+
+    [Recommended Method]
+
+    Windows:
+    Option 1 - Winget:
+    winget install GoLang.Go
+
+    Option 2 - Manual:
+    1. Download Go for Windows:
+       https://go.dev/dl/
+       Download: go1.22.X.windows-amd64.msi
+
+    2. Run installer.
+
+    3. Verify: go version
+
+    macOS:
+    Option 1 - Homebrew (recommended):
+    brew install go
+
+    Option 2 - Manual:
+    1. Download Go for macOS:
+       https://go.dev/dl/
+       - Intel: go1.22.X.darwin-amd64.pkg
+       - Apple Silicon: go1.22.X.darwin-arm64.pkg
+
+    2. Run installer.
+
+    3. Verify: go version
+
+    WSL/Linux:
+    Option 1 - Official Binary (recommended):
+    # Download latest Go
+    wget https://go.dev/dl/go1.22.0.linux-amd64.tar.gz
+
+    # Remove old installation (if exists)
+    sudo rm -rf /usr/local/go
+
+    # Extract to /usr/local
+    sudo tar -C /usr/local -xzf go1.22.0.linux-amd64.tar.gz
+
+    # Add to PATH (add to ~/.bashrc or ~/.zshrc)
+    export PATH=$PATH:/usr/local/go/bin
+    export GOPATH=$HOME/go
+    export PATH=$PATH:$GOPATH/bin
+
+    # Reload shell
+    source ~/.bashrc  # or source ~/.zshrc
+
+    # Verify
+    go version
+
+    Option 2 - Package Manager (may be outdated):
+    Ubuntu/Debian:
+    sudo apt update && sudo apt install golang-go
+
+    Fedora:
+    sudo dnf install golang
+
+    Arch:
+    sudo pacman -S go
+
+    Verify: go version
+
+    If Go outdated:
+    ⚠️ Go version is outdated (found: goX.XX.X, required: go1.21.0+).
+
+    Update Go:
+    - Follow installation instructions above (will replace old version)
+
+  output: go_status
+  validation:
+    required: true
+    min_version: "1.21.0"
+    recommended_version: "1.25.4"
+  tool_usage:
+    - Bash: go version, go env
+
+step_6_check_optional_tools:
+  name: Check Optional Tools
+  action: |
+    Check optional but useful tools:
+
+    🛠️  Checking optional tools...
+
+    Optional tools enhance development experience but are not required:
+
+    1. **Make** (build automation):
+       - Command: make --version
+       - Use: Run Makefiles for common tasks
+       - Install:
+         - Windows: choco install make
+         - macOS: (pre-installed with Xcode)
+         - Linux: sudo apt install make
+
+    2. **jq** (JSON processor):
+       - Command: jq --version
+       - Use: Parse JSON in shell scripts
+       - Install:
+         - Windows: choco install jq
+         - macOS: brew install jq
+         - Linux: sudo apt install jq
+
+    3. **curl** (HTTP client):
+       - Command: curl --version
+       - Use: API testing, file downloads
+       - Install:
+         - Windows: (pre-installed Windows 10+)
+         - macOS: (pre-installed)
+         - Linux: sudo apt install curl
+
+    4. **wget** (file downloader):
+       - Command: wget --version
+       - Use: Download files from command line
+       - Install:
+         - Windows: choco install wget
+         - macOS: brew install wget
+         - Linux: sudo apt install wget
+
+    5. **PostgreSQL client (psql)**:
+       - Command: psql --version
+       - Use: Connect to database directly
+       - Note: Not required (can use Docker postgres container)
+       - Install:
+         - Windows: Download from postgresql.org
+         - macOS: brew install postgresql
+         - Linux: sudo apt install postgresql-client
+
+    6. **VS Code** (recommended editor):
+       - Check: code --version
+       - Use: Best development experience for SpecOps
+       - Install:
+         - Windows: winget install Microsoft.VisualStudioCode
+         - macOS: brew install --cask visual-studio-code
+         - Linux: Download from code.visualstudio.com
+
+    Display results:
+    📋 Optional Tools:
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    make      ✅ v4.3      or  - Not installed
+    jq        ✅ v1.6      or  - Not installed
+    curl      ✅ v8.1.2    or  - Not installed
+    wget      ✅ v1.21.3   or  - Not installed
+    psql      ✅ v16.2     or  - Not installed
+    code      ✅ v1.86.0   or  - Not installed
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    💡 Tip: These tools are optional but highly recommended
+        for the best development experience!
+
+  output: optional_tools_status
+  skip_if: inputs.skip_optional == true
+  tool_usage:
+    - Bash: Check tool versions
+
+step_7_check_system_resources:
+  name: Check System Resources
+  action: |
+    Verify system has sufficient resources:
+
+    💻 Checking system resources...
+
+    1. Check available disk space:
+       - Windows: wmic logicaldisk get size,freespace,caption
+       - Unix: df -h
+       - Required: 10 GB free (for Docker images, dependencies, project)
+       - Recommended: 20 GB+ free
+
+    2. Check RAM:
+       - Windows: wmic computersystem get totalphysicalmemory
+       - macOS: sysctl hw.memsize
+       - Linux: free -h
+       - Required: 8 GB total
+       - Recommended: 16 GB+ total
+
+    3. Check CPU cores:
+       - Windows: wmic cpu get numberofcores
+       - macOS/Linux: nproc or sysctl -n hw.ncpu
+       - Required: 2 cores
+       - Recommended: 4+ cores
+
+    4. Check Docker resources (if Docker Desktop):
+       - Docker Desktop settings show allocated resources
+       - Recommended:
+         - CPUs: 4+
+         - Memory: 8 GB+
+         - Disk: 64 GB+
+
+    Display results:
+    💾 System Resources:
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    Disk Space:  45 GB free / 256 GB total  ✅
+    RAM:         16 GB                       ✅
+    CPU Cores:   8 cores                     ✅
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    If insufficient resources:
+    ⚠️ Warning: Low disk space (X GB free, recommended: 20 GB+)
+    ⚠️ Warning: Low RAM (X GB, recommended: 16 GB+)
+
+    💡 Tip: Free up disk space or increase RAM before proceeding.
+
+  output: system_resources
+  validation:
+    min_disk_gb: 10
+    min_ram_gb: 8
+    min_cpu_cores: 2
+  tool_usage:
+    - Bash: df -h, free -h, nproc
+
+step_8_check_ports:
+  name: Check Port Availability
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_checks: |
+      "📚 Understanding Ports
+
+      **What is a Port?**
+      A port is like a door number on a building. Your computer is the building,
+      and applications use different 'doors' (ports) to communicate.
+
+      **The Apartment Building Analogy:**
+      - **IP Address** = Building address (192.168.1.100 or localhost)
+      - **Port** = Apartment number (apartment 3000, apartment 8080)
+      - **Application** = Person living in apartment
+
+      Example:
+      - Building: localhost (your computer)
+      - Apartment 3000: Frontend (Svelte) lives here
+      - Apartment 8080: Backend (Go API) lives here
+      - Apartment 5432: Database (PostgreSQL) lives here
+
+      **Why Ports Matter:**
+
+      1. **Multiple Apps, Same Computer** 🏢
+         Without ports, only ONE app could run at a time!
+         Ports let many apps run simultaneously:
+         - Port 3000: Your frontend
+         - Port 8080: Your backend
+         - Port 5432: Your database
+         - Port 80: Nginx (web server)
+
+      2. **No Conflicts** 🚫
+         Each port can only be used by ONE app at a time.
+         Like: Two people can't live in the same apartment!
+
+      3. **Standard Conventions** 📋
+         Some ports have standard uses:
+         - Port 80: HTTP (websites)
+         - Port 443: HTTPS (secure websites)
+         - Port 3000: Common for frontend dev servers
+         - Port 5432: PostgreSQL default
+         - Port 27017: MongoDB default
+
+      **Ports in URLs:**
+      When you visit a website:
+      - `http://example.com` → Port 80 (hidden, default for HTTP)
+      - `https://example.com` → Port 443 (hidden, default for HTTPS)
+      - `http://localhost:3000` → Port 3000 (explicit)
+      - `http://localhost:8080/api/users` → Port 8080 (explicit)
+
+      **SpecOps v2 Ports:**
+      ```
+      ┌─────────────────────────────────────────┐
+      │  Your Computer (localhost)              │
+      │                                         │
+      │  Port 3000  →  Frontend (Svelte + Vite)│
+      │  Port 8080  →  Backend (Go + Fiber)    │
+      │  Port 5432  →  Database (PostgreSQL)    │
+      │  Port 6379  →  Cache (Redis)            │
+      │  Port 80    →  Nginx (production)       │
+      └─────────────────────────────────────────┘
+      ```
+
+      **How Frontend Talks to Backend:**
+      ```javascript
+      // Frontend code (Svelte)
+      fetch('http://localhost:8080/api/users')
+      //     ^              ^       ^
+      //     protocol       port    endpoint
+      ```
+
+      **Port Conflicts:**
+      What happens if port is already in use?
+
+      Example:
+      - PostgreSQL running on port 5432
+      - Docker tries to start PostgreSQL on port 5432
+      → ❌ Error: 'Port already in use'
+
+      Solutions:
+      1. Stop the conflicting app
+      2. Change Docker port mapping: `5433:5432` (external:internal)
+      3. Use a different port entirely
+
+      **Port Ranges:**
+      - **0-1023**: System ports (require admin, HTTP=80, HTTPS=443)
+      - **1024-49151**: Registered ports (commonly used apps)
+      - **49152-65535**: Dynamic/private ports (temporary)
+
+      **Security Note:**
+      - Ports are doors, so keep them closed when not needed!
+      - Firewall controls which ports are open to internet
+      - Development: Ports only accessible on localhost (your computer)
+      - Production: Firewall protects ports (only 80/443 exposed to world)
+
+      **Real Example:**
+      Your frontend on port 3000 makes API call:
+      ```
+      User clicks button → Frontend (port 3000) →
+        HTTP request to http://localhost:8080/api/users →
+          Backend (port 8080) receives request →
+            Backend queries database (port 5432) →
+              Database returns data →
+                Backend sends JSON response →
+                  Frontend (port 3000) receives response →
+                    UI updates with data
+      ```
+
+      Now let's check if your required ports are available! 🔌"
+
+  action: |
+    Check if required ports are available:
+
+    🔌 Checking port availability...
+
+    Required ports for SpecOps v2:
+    - 3000: Frontend (Vite dev server)
+    - 8080: Backend (Go Fiber API)
+    - 5432: PostgreSQL database
+    - 6379: Redis (if used)
+    - 80: Nginx (production)
+    - 443: Nginx HTTPS (production)
+
+    For each port:
+    1. Check if port is in use:
+       - Windows: netstat -ano | findstr :PORT
+       - Unix: lsof -i :PORT or netstat -tuln | grep PORT
+
+    2. If in use:
+       - Show warning
+       - Suggest alternative port
+       - Show how to stop conflicting process
+
+    Display results:
+    🔌 Port Availability:
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    3000  ✅ Available
+    8080  ✅ Available
+    5432  ⚠️  In use (PID: 1234, postgres)
+    6379  ✅ Available
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    If port in use:
+    ⚠️ Port 5432 is already in use by postgres (PID: 1234)
+
+    Options:
+    1. Stop the conflicting process:
+       - Windows: taskkill /PID 1234 /F
+       - Unix: kill 1234
+
+    2. Change SpecOps port (not recommended):
+       - Edit docker-compose.yml
+       - Change port mapping: "5433:5432"
+
+    💡 Tip: SpecOps will use Docker, which manages ports automatically.
+        External PostgreSQL can coexist if on different port.
+
+  output: port_status
+  ports_to_check: [3000, 8080, 5432, 6379]
+  tool_usage:
+    - Bash: netstat, lsof
+
+step_9_generate_validation_report:
+  name: Generate Validation Report
+  action: |
+    Create comprehensive validation report:
+
+    # 📋 Prerequisites Validation Report
+
+    Generated: {timestamp}
+    Environment: {os_name} {os_version} ({architecture})
+
+    ## ✅ Environment Details
+
+    | Component | Value |
+    |---|---|
+    | Operating System | {os_name} {os_version} |
+    | Platform Type | {platform_type} |
+    | Architecture | {architecture} |
+    | Shell | {shell_name} |
+    | Package Manager | {package_manager} |
+
+    ## 🔧 Required Tools
+
+    | Tool | Status | Installed Version | Required Version | Notes |
+    |---|---|---|---|---|
+    | Docker | {status} | {version} | 24.0.0+ | {notes} |
+    | Docker Compose | {status} | {version} | v2.20.0+ | {notes} |
+    | Git | {status} | {version} | 2.30.0+ | {notes} |
+    | Node.js | {status} | {version} | 20.0.0+ | {notes} |
+    | npm | {status} | {version} | 9.0.0+ | {notes} |
+    | Go | {status} | {version} | 1.21.0+ | {notes} |
+
+    **Legend:**
+    - ✅ INSTALLED - Tool installed and meets version requirements
+    - ⚠️ OUTDATED - Tool installed but version is outdated
+    - ❌ NOT FOUND - Tool not installed
+
+    ## 🛠️  Optional Tools
+
+    | Tool | Status | Version | Purpose |
+    |---|---|---|---|
+    | make | {status} | {version} | Build automation |
+    | jq | {status} | {version} | JSON processing |
+    | curl | {status} | {version} | HTTP requests |
+    | wget | {status} | {version} | File downloads |
+    | psql | {status} | {version} | Database client |
+    | VS Code | {status} | {version} | Code editor |
+
+    ## 💻 System Resources
+
+    | Resource | Available | Required | Status |
+    |---|---|---|---|
+    | Disk Space | {available_gb} GB | 10 GB+ | {status} |
+    | RAM | {ram_gb} GB | 8 GB+ | {status} |
+    | CPU Cores | {cores} | 2+ | {status} |
+
+    ## 🔌 Port Availability
+
+    | Port | Service | Status | Notes |
+    |---|---|---|---|
+    | 3000 | Frontend | {status} | {notes} |
+    | 8080 | Backend API | {status} | {notes} |
+    | 5432 | PostgreSQL | {status} | {notes} |
+    | 6379 | Redis | {status} | {notes} |
+
+    ## 📊 Overall Status
+
+    **Prerequisites Met:** {yes/no}
+    **Ready for Development:** {yes/no}
+    **Blockers:** {count}
+
+    ### Summary:
+    - ✅ Required tools installed: {X}/{total}
+    - ⚠️ Tools need update: {count}
+    - ❌ Missing tools: {count}
+    - 💾 System resources: {adequate/insufficient}
+    - 🔌 Port conflicts: {count}
+
+    ## 📥 Installation Instructions
+
+    {Only show if there are missing or outdated tools}
+
+    ### Missing Tools
+
+    {For each missing tool, show installation instructions from previous steps}
+
+    ### Outdated Tools
+
+    {For each outdated tool, show update instructions}
+
+    ## 🚀 Next Steps
+
+    {If all prerequisites met:}
+    ✅ **All prerequisites are met!**
+
+    You're ready to create your first SpecOps v2 project:
+    ```bash
+    /setup-wizard
+    ```
+
+    {If prerequisites NOT met:}
+    ⚠️ **Prerequisites not met**
+
+    Please install missing tools before proceeding:
+
+    1. {List of actions needed}
+    2. {with specific commands}
+    3. ...
+
+    After installation, run this validator again:
+    ```bash
+    /prerequisites-validator
+    ```
+
+    ## 🆘 Troubleshooting
+
+    ### Docker Issues
+    - **Docker daemon not running:** Start Docker Desktop application
+    - **Permission denied:** Run `sudo usermod -aG docker $USER` (Linux)
+    - **WSL 2 required:** Enable WSL 2 in Docker Desktop settings
+
+    ### Node.js Issues
+    - **Wrong version:** Use nvm to switch: `nvm use 20`
+    - **npm permission errors:** Use nvm instead of system Node.js
+    - **Command not found:** Restart terminal after installation
+
+    ### Go Issues
+    - **GOPATH not set:** Add to shell config: `export GOPATH=$HOME/go`
+    - **Go not in PATH:** Add to shell config: `export PATH=$PATH:/usr/local/go/bin`
+
+    ### Port Conflicts
+    - **Port already in use:** Stop conflicting service or change port
+    - **Permission denied on ports < 1024:** Run with sudo (not recommended) or use ports > 1024
+
+    ## 📚 Additional Resources
+
+    - Docker Documentation: https://docs.docker.com/
+    - Node.js Documentation: https://nodejs.org/docs/
+    - Go Documentation: https://go.dev/doc/
+    - SpecOps Documentation: {link to docs}
+
+    ---
+
+    Report generated by SpecOps v2 Prerequisites Validator
+    For help: /help or visit https://docs.specops.dev
+
+  output: validation_report.md
+  format: markdown
+  display: true
+  save_to: .specops/reports/prerequisites-validation-{timestamp}.md (if .specops exists)
+
+step_10_auto_install_prompt:
+  name: Offer Automatic Installation
+  action: |
+    If auto_install input is false and there are missing tools:
+
+    Prompt user with options:
+
+    ⚠️ Missing Prerequisites Detected
+
+    You have {count} missing or outdated tools.
+
+    What would you like to do?
+
+    1. 🤖 Install automatically (recommended)
+       - I'll install missing tools for you
+       - Requires admin/sudo permissions
+       - Estimated time: 5-10 minutes
+
+    2. 📖 Show me installation instructions
+       - Get step-by-step manual instructions
+       - Install at your own pace
+       - Run validator again when done
+
+    3. ⏭️  Skip for now
+       - Continue without installing
+       - ⚠️ Setup wizard will fail without prerequisites
+       - Not recommended
+
+    Enter your choice (1-3):
+
+    Based on choice:
+    - Choice 1: Proceed to step_11_auto_install
+    - Choice 2: Display installation instructions from report and exit
+    - Choice 3: Exit with warning
+
+  conditional: missing_tools.required.length > 0
+  tool_usage:
+    - AskUserQuestion: Prompt for choice
+
+step_11_auto_install:
+  name: Automatic Installation
+  action: |
+    Automatically install missing tools (if user chose auto-install):
+
+    🤖 Installing missing prerequisites automatically...
+
+    ⚠️ This will require administrator/sudo permissions.
+
+    For each missing required tool:
+
+    1. **Docker:**
+       - Windows: Download and run Docker Desktop installer
+       - macOS: brew install --cask docker
+       - Linux: curl -fsSL https://get.docker.com | sh
+
+    2. **Git:**
+       - Windows: winget install Git.Git
+       - macOS: brew install git
+       - Linux: sudo apt install git
+
+    3. **Node.js:**
+       - All platforms: Install nvm, then nvm install 20
+
+    4. **Go:**
+       - Windows: winget install GoLang.Go
+       - macOS: brew install go
+       - Linux: Download and extract official binary
+
+    Display progress for each tool:
+    📥 Installing Docker...
+       ⬇️  Downloading...
+       📦 Installing...
+       ✅ Docker installed successfully!
+
+    📥 Installing Git...
+       ✅ Git installed successfully!
+
+    After all installations:
+    ✅ All missing tools installed!
+
+    Re-running validation to confirm...
+
+    {Run steps 2-7 again to validate}
+
+    If all now installed:
+    🎉 Success! All prerequisites are now installed.
+
+    You're ready to create your first project:
+    /setup-wizard
+
+    If some failed:
+    ⚠️ Some installations failed. Please install manually:
+    {List failed tools with manual instructions}
+
+  conditional: auto_install == true OR user chose auto-install in step 10
+  requires_admin: true
+  tool_usage:
+    - Bash: Run installation commands
+  timeout: 900 seconds (15 minutes)
+
+@success_criteria
+environment_detected: OS, platform, package manager, shell detected
+all_required_tools_checked: Docker, Git, Node.js, Go checked
+optional_tools_checked: make, jq, curl, wget, psql, VS Code checked
+system_resources_validated: Disk, RAM, CPU checked
+ports_checked: Required ports availability validated
+report_generated: Comprehensive validation report created
+prerequisites_met: All required tools installed and correct versions (if validation passes)
+
+@error_handling
+command_not_found:
+  action: Treat as "tool not installed"
+  mark_as: NOT FOUND
+
+version_parse_failure:
+  action: Show warning, manual verification needed
+  continue: true
+
+network_failure_during_install:
+  action: Retry up to 3 times
+  show: Error message and manual instructions
+
+insufficient_permissions:
+  action: Prompt for sudo/admin password
+  fallback: Show manual installation instructions
+
+@blocking_conditions
+If any REQUIRED tool is missing or outdated:
+  - Report: ❌ Prerequisites NOT met
+  - Block: setup-wizard cannot proceed
+  - Action: User must install tools
+
+If system resources insufficient:
+  - Report: ⚠️ Warning (continue with caution)
+  - Block: No (but warn user)
+
+If port conflicts exist:
+  - Report: ⚠️ Warning
+  - Block: No (Docker can handle port remapping)
+
+@performance
+total_time_target: 1-2 minutes (validation only), 5-15 minutes (with auto-install)
+parallel_checks: Check all tools simultaneously where possible
+cache_results: Cache detection results for session (avoid re-running)
+
+@integration_with_workflows
+Called by: setup-wizard (step 3)
+Can call: None (leaf workflow)
+Can be called standalone: Yes (/prerequisites-validator)
+
+@outputs_format
+validation_report:
+  type: markdown
+  sections:
+    environment: OS, platform, shell, package manager
+    required_tools: Status table with versions
+    optional_tools: Status table
+    system_resources: Disk, RAM, CPU
+    port_availability: Port conflict detection
+    installation_instructions: Only if needed
+    next_steps: Based on validation result
+
+prerequisites_status:
+  all_required_met: boolean
+  all_optional_met: boolean
+  ready_for_development: boolean
+  missing_required: array
+  missing_optional: array
+  outdated: array
+
+@communication_style
+tone: Helpful, informative, encouraging
+emojis: Use for visual clarity (✅ ❌ ⚠️ 🐳 📦 🐹 etc.)
+errors: Clear, actionable, with solutions
+success: Celebratory and motivating
+
+@example_interaction
+User: /prerequisites-validator

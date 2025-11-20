@@ -1,0 +1,302 @@
+@specops/template
+version: 2.0.0
+id: adr
+name: Architecture Decision Record (ADR) Template
+category: documentation
+priority: HIGH
+
+@description
+Template for documenting architectural decisions with context, rationale, and consequences
+
+@usage
+Used by: architecture workflow, manual ADR creation
+Output: docs/adr/{number}-{title}.md
+Purpose: Document significant architectural decisions for future reference
+
+@template
+---
+# ADR-{number}: {Decision Title}
+
+**Status:** {Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXX}
+**Date:** {YYYY-MM-DD}
+**Deciders:** {list of people involved in decision}
+**Technical Story:** {ticket/issue number or description}
+
+---
+
+## Context
+
+{Describe the context and problem statement}
+
+**What forces are at play?**
+- {Force 1 - e.g., "Need to support 10K concurrent users"}
+- {Force 2 - e.g., "Team has limited experience with microservices"}
+- {Force 3 - e.g., "Budget constraints require cost-effective solution"}
+
+**What assumptions are we making?**
+- {Assumption 1}
+- {Assumption 2}
+
+**What constraints exist?**
+- {Constraint 1 - e.g., "Must use PostgreSQL"}
+- {Constraint 2 - e.g., "Launch in 3 months"}
+
+---
+
+## Decision
+
+{State the decision clearly}
+
+**We will:** {clear statement of what was decided}
+
+**Example:**
+"We will use a monolithic architecture with Clean Architecture principles instead of microservices."
+
+---
+
+## Rationale
+
+{Explain why this decision was made}
+
+**Why this decision:**
+1. {Reason 1}
+2. {Reason 2}
+3. {Reason 3}
+
+**Key factors:**
+- {Factor 1}
+- {Factor 2}
+
+---
+
+## Consequences
+
+### Positive Consequences
+
+**Benefits we gain:**
+- ✅ {Benefit 1}
+- ✅ {Benefit 2}
+- ✅ {Benefit 3}
+
+**Example:**
+- ✅ Simpler deployment (single artifact)
+- ✅ Easier local development
+- ✅ No distributed system complexity
+
+### Negative Consequences
+
+**Drawbacks we accept:**
+- ❌ {Drawback 1}
+- ❌ {Drawback 2}
+- ❌ {Drawback 3}
+
+**Example:**
+- ❌ Harder to scale individual components
+- ❌ All code must deploy together
+- ❌ May need to refactor to microservices later
+
+### Risks
+
+**Known risks:**
+- ⚠️ {Risk 1} - Mitigation: {mitigation strategy}
+- ⚠️ {Risk 2} - Mitigation: {mitigation strategy}
+
+---
+
+## Alternatives Considered
+
+### Alternative 1: {Name}
+
+**Description:**
+{What is this alternative?}
+
+**Pros:**
+- {Pro 1}
+- {Pro 2}
+
+**Cons:**
+- {Con 1}
+- {Con 2}
+
+**Why rejected:**
+{Clear explanation of why this wasn't chosen}
+
+---
+
+### Alternative 2: {Name}
+
+{Similar structure...}
+
+---
+
+## Implementation Notes
+
+**What needs to happen:**
+1. {Action item 1}
+2. {Action item 2}
+3. {Action item 3}
+
+**Who is responsible:**
+{Team or person}
+
+**Timeline:**
+{When this should be implemented}
+
+---
+
+## Validation
+
+**How will we know this decision was correct?**
+- {Success criterion 1}
+- {Success criterion 2}
+
+**When will we review this decision?**
+{Date or milestone to re-evaluate}
+
+---
+
+## Related Decisions
+
+**Depends on:**
+- ADR-{number}: {title}
+
+**Related to:**
+- ADR-{number}: {title}
+
+**Supersedes:**
+- ADR-{number}: {title} (if applicable)
+
+---
+
+## References
+
+**Links to:**
+- {Discussion thread}
+- {Documentation}
+- {Research/blog posts}
+- {Proof of concept}
+
+---
+
+## Changelog
+
+| Date | Status | Notes |
+|------|--------|-------|
+| {YYYY-MM-DD} | Proposed | Initial proposal |
+| {YYYY-MM-DD} | Accepted | Team approved |
+| {YYYY-MM-DD} | Implemented | Completed |
+
+---
+
+@examples
+
+### Example ADR-001: Use Clean Architecture
+
+**Status:** Accepted
+**Date:** 2025-01-15
+**Deciders:** Tech Lead, Backend Team
+**Technical Story:** Foundation architecture decision
+
+#### Context
+We are building a new SaaS platform that needs to be maintainable long-term. The team has experience with Go but not with large-scale architecture patterns. We need to choose an architectural style that will support growth from MVP (100 users) to scale (100K+ users).
+
+**Forces:**
+- Need for long-term maintainability
+- Team has Go experience but limited architecture experience
+- Want testable, independent code
+- May need to scale or refactor in future
+
+**Constraints:**
+- 3-month timeline to MVP
+- Small team (2 backend developers)
+
+#### Decision
+We will use Clean Architecture with 4 layers: Domain, Application, Infrastructure, and Presentation.
+
+#### Rationale
+1. **Testability:** Clean Architecture makes unit testing easy by allowing us to mock infrastructure
+2. **Framework Independence:** We can swap Fiber for another framework without changing business logic
+3. **Maintainability:** Clear separation of concerns makes code easier to understand and modify
+4. **Future-proof:** Can evolve architecture (e.g., extract microservices) without rewriting business logic
+
+#### Consequences
+
+**Positive:**
+- ✅ Highly testable code
+- ✅ Framework-independent business logic
+- ✅ Clear structure (easy for new developers)
+- ✅ Can refactor/scale later without major rewrites
+
+**Negative:**
+- ❌ More initial complexity than simple layered architecture
+- ❌ More files and interfaces (some boilerplate)
+- ❌ Learning curve for team
+
+**Risks:**
+- ⚠️ Team may over-engineer simple features - Mitigation: Code reviews, pragmatic approach
+- ⚠️ May slow down MVP slightly - Mitigation: Use patterns only where they add value
+
+#### Alternatives Considered
+
+**Alternative 1: Simple Layered Architecture**
+- Pros: Simpler, faster to implement, less boilerplate
+- Cons: Business logic coupled to frameworks, harder to test, harder to evolve
+- Why rejected: Long-term maintainability more important than initial speed
+
+**Alternative 2: Microservices**
+- Pros: Independent scaling, technology diversity
+- Cons: Distributed complexity, overkill for MVP, harder to develop locally
+- Why rejected: Premature optimization, team too small, not needed at this scale
+
+#### Implementation Notes
+1. Set up directory structure: domain/, application/, infrastructure/, presentation/
+2. Define package import rules (no upward dependencies)
+3. Document patterns in docs/architecture.md
+4. Create example use case to demonstrate pattern
+5. Code review enforcement of layer separation
+
+**Responsible:** Tech Lead
+**Timeline:** Week 1 of development
+
+#### Validation
+- Code review compliance: 100% of PRs follow layer separation
+- Test coverage: > 80% for domain and application layers
+- Review after 3 months to assess if architecture is working
+
+#### Related Decisions
+- Depends on: ADR-002 (Technology Stack)
+- Related to: ADR-003 (Database Choice)
+
+---
+
+@field_definitions
+number: "Sequential ADR number (001, 002, etc.)"
+decision-title: "Brief, descriptive title"
+status: "Current status of decision"
+date: "Date decision was made or proposed"
+
+@status_transitions
+Proposed: "Decision proposed, under discussion"
+Accepted: "Decision approved and will be/is being implemented"
+Rejected: "Decision rejected, not moving forward"
+Deprecated: "Decision no longer relevant"
+Superseded: "Replaced by a newer decision"
+
+@validation_rules
+required_sections: [Context, Decision, Rationale, Consequences, Alternatives Considered]
+optional_sections: [Implementation Notes, Validation, Related Decisions, References, Changelog]
+
+@best_practices
+be_specific: "Make decisions concrete, not vague"
+explain_why: "Rationale is more important than the decision itself"
+document_tradeoffs: "Be honest about negative consequences"
+consider_alternatives: "Show you evaluated other options"
+make_reversible: "Include validation/review criteria"
+
+@integration
+used_by_workflows: [architecture workflow]
+consumed_by: [Developers, architects, future team members]
+format: Markdown
+
+@version_history
+2.0.0: Initial TOON template version for ADRs

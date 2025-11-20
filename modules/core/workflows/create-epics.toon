@@ -1,0 +1,747 @@
+@specops/workflow
+version: 1.0.0
+id: create-epics
+name: Create Epics from Product Brief
+category: planning
+priority: HIGH
+
+@description
+Break down product brief into manageable epics. Each epic represents a major feature area or functional capability that can be developed independently. This workflow analyzes the product brief, groups related features, and creates epic documents with clear scope, goals, and prioritization.
+
+@trigger
+event: Product brief is complete and ready to be broken into epics
+command: /create-epics or "create epics from product brief"
+context_required: product-brief.md exists in project
+
+@inputs
+product_brief:
+  location: docs/product-brief.md
+  required_sections: [Vision, Problem, Features, Success Metrics]
+
+architecture:
+  location: docs/architecture.md
+  required: false
+  note: If available, helps align epics with technical architecture
+
+workflow_mode:
+  interactive: true
+  auto_prioritize: Boolean - automatic MoSCoW prioritization
+  include_estimation: Boolean - include epic size estimation
+
+@outputs
+epics_directory:
+  location: {project-root}/epics/
+  structure: |
+    epics/
+    ├── epic-001-user-authentication.md
+    ├── epic-002-expense-tracking.md
+    ├── epic-003-reporting.md
+    └── ROADMAP.md
+
+epic_document:
+  format: Markdown
+  template: templates/epic.toon
+  sections: [Title, Goal, Scope, Features, Acceptance Criteria, Priority, Size, Dependencies]
+
+roadmap:
+  format: Markdown
+  location: epics/ROADMAP.md
+  content: Prioritized list of all epics with timeline estimate
+
+@expert_integration
+consultation_mode: optional
+experts: [arch-enforcer, guided-mode]
+decision_logging: enabled
+guided_mode_role: explain_epic_and_agile_concepts
+guided_mode_conditions:
+  - user_level == beginner
+  - user explicitly requests --guided flag
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  action: |
+    1. CHECK for user_level in .specops/config.toon:
+       - Read @user_preferences section
+       - Get user_level (beginner | intermediate | advanced)
+
+    2. IF user_level NOT found:
+         ASK: "What's your experience with agile/epics?
+               - 🌱 New to agile (explain concepts)
+               - 🌿 Some experience
+               - 🌳 Experienced (skip explanations)"
+         SET user_level based on answer
+         SAVE to config
+
+    3. IF user_level == beginner OR --guided flag:
+         ACTIVATE guided-mode agent
+
+         DISPLAY: "🌱 Guided mode activated!
+                   I'll explain epics and help you organize your features. 🎓"
+
+       ELIF user_level == intermediate:
+         DISPLAY: "🌿 Balanced mode - I'll explain key concepts."
+
+       ELSE:
+         DISPLAY: "🌳 Expert mode - Let's create epics efficiently."
+
+  output: user_level, guided_mode_active
+  critical: Determines explanation depth
+
+step_1_validate_product_brief:
+  name: Validate Product Brief Exists
+  action: |
+    1. CHECK if product-brief.md exists in docs/
+
+    2. IF NOT found:
+         ERROR: "Product brief not found. Please run /product-brief first."
+         EXIT workflow
+
+    3. READ product-brief.md:
+       - Extract MVP features list
+       - Extract product vision
+       - Extract target users
+       - Extract success metrics
+
+    4. VALIDATE product brief has required sections:
+       - Vision ✓
+       - Problem Statement ✓
+       - Core Features ✓
+       - Success Metrics ✓
+
+    5. IF missing sections:
+         WARN user and suggest running /product-brief again
+
+    6. DISPLAY summary:
+       "📄 Product Brief found!
+        - Vision: [vision summary]
+        - Features: [count] features identified
+        - Target: [user persona]
+
+        Ready to break these into epics."
+
+  output: features_list, vision, target_users
+  tool_usage:
+    - Read: docs/product-brief.md
+    - Validate: required sections present
+
+step_2_explain_epics:
+  name: Explain Epics Concept (If Guided Mode Active)
+  condition: guided_mode_active == true
+  action: |
+    DISPLAY guided-mode explanation:
+
+    "📚 Understanding Epics in Agile
+
+    **What is an Epic?**
+    An epic is a large body of work that can be broken down into smaller stories.
+    Think of it like a chapter in a book - it has a clear theme and purpose.
+
+    **Example from Airbnb:**
+    - Epic: 'User Authentication'
+      - Stories: Register, Login, Password Reset, Profile Management
+
+    - Epic: 'Booking System'
+      - Stories: Search Listings, View Details, Make Reservation, Pay
+
+    **Why Epics Matter:**
+    1. Organization - Group related features together
+    2. Planning - Easier to prioritize big chunks
+    3. Progress - Track completion of major features
+    4. Communication - Clear milestones for stakeholders
+
+    **Epics vs Stories:**
+    - Epic: 'Build user dashboard' (2-4 weeks, multiple developers)
+    - Story: 'Display user profile stats' (1-3 days, one developer)
+
+    Now let's create your epics! 🚀"
+
+  output: user_educated_on_epics
+
+step_3_analyze_features:
+  name: Analyze Features and Group into Themes
+  action: |
+    1. READ all features from product-brief.md
+
+    2. ANALYZE features to identify natural groupings:
+       - Look for common themes (auth, data entry, reporting, etc.)
+       - Identify dependencies between features
+       - Consider user personas (which features serve which users)
+       - Consider technical architecture layers
+
+    3. GROUP features by:
+       - Functional area (what it does)
+       - User persona (who it's for)
+       - Technical layer (frontend, backend, infrastructure)
+
+    4. IDENTIFY potential epics:
+       For each group:
+       - Give it a descriptive name
+       - List features that belong
+       - Identify why they belong together
+
+    5. DISPLAY groupings to user:
+       "🔍 Feature Analysis Complete
+
+       I've identified [N] potential epics:
+
+       1. [Epic Name] ([M] features)
+          - [Feature 1]
+          - [Feature 2]
+          ...
+
+       2. [Epic Name] ([K] features)
+          - [Feature 1]
+          ...
+
+       Does this grouping make sense? Any changes?"
+
+    6. ASK user for feedback:
+       - Are groupings logical?
+       - Should any features be moved?
+       - Are any epics too big (>8 features)?
+       - Are any epics too small (<2 features)?
+
+    7. ITERATE based on feedback until user approves
+
+  output: epic_groupings_approved
+  tool_usage:
+    - Analyze: Group features by theme/persona/layer
+    - Iterate: Refine based on user feedback
+
+step_4_prioritize_epics:
+  name: Prioritize Epics Using MoSCoW Method
+  action: |
+    1. IF guided_mode_active:
+         EXPLAIN MoSCoW prioritization:
+
+         "📊 MoSCoW Prioritization Method
+
+         We'll categorize each epic:
+         - 🔴 **Must Have** - Critical for MVP, can't launch without
+         - 🟡 **Should Have** - Important but MVP can work without
+         - 🟢 **Could Have** - Nice to have, adds value
+         - ⚪ **Won't Have** - Not now, maybe later
+
+         This helps us focus on what really matters for the MVP."
+
+    2. FOR each epic:
+         ASK user: "Epic: [Name]
+                   Priority level?
+                   - Must Have (critical for launch)
+                   - Should Have (important, not critical)
+                   - Could Have (nice to have)
+                   - Won't Have (later version)"
+
+         IF user unsure:
+           ASK: "Can you launch without this epic?"
+           - Yes → Should/Could/Won't
+           - No → Must Have
+
+    3. VALIDATE prioritization:
+       - Check if too many "Must Have" (should be <40% of epics)
+       - Warn if MVP scope seems too large
+
+    4. DISPLAY prioritization summary:
+       "📊 Epic Prioritization
+
+       🔴 Must Have: [N] epics
+       - [Epic 1]
+       - [Epic 2]
+
+       🟡 Should Have: [N] epics
+       - [Epic 3]
+
+       🟢 Could Have: [N] epics
+       - [Epic 4]
+
+       ⚪ Won't Have: [N] epics
+       - [Epic 5]"
+
+  output: prioritized_epics
+  tool_usage:
+    - Elicit: User input on priority
+    - Validate: Check MVP scope
+
+step_5_estimate_epic_size:
+  name: Estimate Epic Size (T-Shirt Sizing)
+  action: |
+    1. IF guided_mode_active:
+         EXPLAIN T-shirt sizing:
+
+         "👕 Epic Size Estimation (T-Shirt Sizing)
+
+         We'll estimate how big each epic is:
+         - XS (Extra Small) - 1-2 stories, 1 week
+         - S (Small) - 3-5 stories, 1-2 weeks
+         - M (Medium) - 6-10 stories, 2-3 weeks
+         - L (Large) - 11-20 stories, 4-6 weeks
+         - XL (Extra Large) - 20+ stories, 6+ weeks
+
+         If epic is XL, we should consider splitting it!"
+
+    2. FOR each epic:
+         ANALYZE complexity:
+         - Count features in epic
+         - Consider technical complexity
+         - Consider dependencies
+         - Consider unknowns
+
+         SUGGEST size: "Based on [N] features and complexity, I suggest: [Size]"
+
+         ASK user: "Does [Size] feel right? (XS/S/M/L/XL)"
+
+    3. FLAG epics that are too large:
+       IF size == XL:
+         WARN: "⚠️ Epic '[Name]' is very large.
+                Consider splitting into 2+ epics for better manageability."
+
+         OFFER to split: "Would you like me to suggest how to split this?"
+
+    4. DISPLAY size summary:
+       "📏 Epic Sizing Complete
+
+       XS: [count] epics (~[N] weeks total)
+       S:  [count] epics (~[N] weeks total)
+       M:  [count] epics (~[N] weeks total)
+       L:  [count] epics (~[N] weeks total)
+       XL: [count] epics (~[N] weeks total)
+
+       Estimated total effort: [X] weeks"
+
+  output: epic_sizes
+  tool_usage:
+    - Estimate: Complexity and size
+    - Warn: If epics too large
+
+step_6_define_epic_goals:
+  name: Define Goal and Scope for Each Epic
+  action: |
+    FOR each epic:
+
+      1. GENERATE epic goal:
+         - What does this epic achieve?
+         - What value does it deliver?
+         - How does it support product vision?
+
+      2. DEFINE scope:
+         IN SCOPE:
+         - Features that belong in this epic
+         - User personas it serves
+         - Technical components affected
+
+         OUT OF SCOPE:
+         - Features explicitly NOT in this epic
+         - What we're NOT building (to avoid scope creep)
+
+      3. DEFINE success criteria:
+         - How do we know this epic is done?
+         - What are the acceptance criteria?
+         - What metrics validate success?
+
+      4. IDENTIFY dependencies:
+         - What must be done before this epic?
+         - What epics does this block?
+         - External dependencies (APIs, services, data)
+
+      5. SHOW to user for approval:
+         "Epic: [Name]
+
+         Goal: [1-2 sentence goal]
+
+         In Scope:
+         - [Feature 1]
+         - [Feature 2]
+
+         Out of Scope:
+         - [Not included 1]
+
+         Success Criteria:
+         - [Criterion 1]
+         - [Criterion 2]
+
+         Dependencies:
+         - [Dependency 1]
+
+         Looks good?"
+
+      6. ITERATE based on feedback
+
+  output: epic_definitions
+  tool_usage:
+    - Generate: Epic goals and scope
+    - Iterate: Refine based on user input
+
+step_7_create_epic_documents:
+  name: Create Epic Markdown Documents
+  action: |
+    1. CREATE epics/ directory if not exists:
+       mkdir -p epics/
+
+    2. FOR each epic:
+
+       GENERATE epic ID: epic-001, epic-002, etc. (zero-padded)
+
+       GENERATE epic filename:
+         Format: epic-{ID}-{name-kebab-case}.md
+         Example: epic-001-user-authentication.md
+
+       WRITE epic document using template:
+
+       ```markdown
+       # Epic: [Epic Name]
+
+       **ID:** [epic-ID]
+       **Priority:** [Must/Should/Could/Won't]
+       **Size:** [XS/S/M/L/XL]
+       **Status:** Planned
+       **Owner:** [TBD]
+
+       ## Goal
+
+       [2-3 sentence description of what this epic achieves]
+
+       ## Product Vision Alignment
+
+       [How this epic supports the product vision]
+
+       ## Features Included
+
+       1. [Feature 1] - Brief description
+       2. [Feature 2] - Brief description
+       3. [Feature 3] - Brief description
+
+       ## Scope
+
+       ### In Scope
+       - [What IS included]
+       - [User personas served]
+       - [Technical components]
+
+       ### Out of Scope
+       - [What is NOT included]
+       - [Deferred features]
+
+       ## Success Criteria
+
+       1. [Measurable criterion 1]
+       2. [Measurable criterion 2]
+       3. [Measurable criterion 3]
+
+       ## User Personas
+
+       - **Primary:** [Persona name] - [Why they need this]
+       - **Secondary:** [Persona name] - [Why they need this]
+
+       ## Technical Considerations
+
+       - **Architecture Layers Affected:** [Domain/Application/Infrastructure/Presentation]
+       - **Database Changes:** [Yes/No - description]
+       - **API Endpoints:** [New endpoints needed]
+       - **Frontend Components:** [New UI components]
+       - **External Dependencies:** [Third-party APIs, services]
+
+       ## Dependencies
+
+       ### Blocks
+       - [Epic that can't start until this is done]
+
+       ### Blocked By
+       - [Epic that must complete before this]
+
+       ### External Dependencies
+       - [API/Service/Data needed]
+
+       ## Risks
+
+       | Risk | Impact | Likelihood | Mitigation |
+       |------|--------|------------|------------|
+       | [Risk 1] | High/Medium/Low | High/Medium/Low | [How to mitigate] |
+
+       ## Estimated Effort
+
+       - **Size:** [XS/S/M/L/XL]
+       - **Story Count:** [Estimated number of stories]
+       - **Duration:** [Estimated weeks]
+       - **Team Size:** [Suggested team size]
+
+       ## Definition of Done
+
+       - [ ] All features implemented
+       - [ ] All tests passing (unit, integration, E2E)
+       - [ ] Security audit passed
+       - [ ] Performance meets targets
+       - [ ] Documentation updated
+       - [ ] Deployed to production
+       - [ ] Success metrics validated
+
+       ## Notes
+
+       [Any additional notes, assumptions, or context]
+
+       ---
+
+       **Created:** [Date]
+       **Last Updated:** [Date]
+       ```
+
+    3. SAVE each epic document to epics/
+
+    4. DISPLAY confirmation:
+       "✅ Created [N] epic documents in epics/ directory"
+
+  output: epic_documents_created
+  tool_usage:
+    - Write: Create epic markdown files
+    - Validate: Ensure all epics documented
+
+step_8_create_roadmap:
+  name: Create Epic Roadmap
+  action: |
+    1. CREATE epics/ROADMAP.md:
+
+       ```markdown
+       # Product Roadmap - Epics
+
+       **Product:** [Product Name]
+       **Version:** MVP v1.0
+       **Created:** [Date]
+       **Last Updated:** [Date]
+
+       ## Overview
+
+       This roadmap shows all epics prioritized and sequenced for development.
+
+       ## Epic Summary
+
+       - **Total Epics:** [N]
+       - **Must Have:** [N] epics
+       - **Should Have:** [N] epics
+       - **Could Have:** [N] epics
+       - **Won't Have (This Version):** [N] epics
+
+       ## Estimated Timeline
+
+       - **MVP Scope:** [N] Must Have epics
+       - **Estimated Duration:** [X] weeks
+       - **Recommended Team Size:** [N] developers
+
+       ---
+
+       ## Phase 1: Foundation (Must Have)
+
+       ### Epic 001: [Name]
+       - **Priority:** Must Have
+       - **Size:** [S/M/L]
+       - **Duration:** [N] weeks
+       - **Goal:** [One sentence]
+       - **Status:** 📋 Planned
+       - **Dependencies:** None
+       - **[View Epic](./epic-001-name.md)**
+
+       ### Epic 002: [Name]
+       - **Priority:** Must Have
+       - **Size:** [S/M/L]
+       - **Duration:** [N] weeks
+       - **Goal:** [One sentence]
+       - **Status:** 📋 Planned
+       - **Dependencies:** Epic 001
+       - **[View Epic](./epic-002-name.md)**
+
+       ---
+
+       ## Phase 2: Enhancement (Should Have)
+
+       [Repeat for should have epics]
+
+       ---
+
+       ## Phase 3: Polish (Could Have)
+
+       [Repeat for could have epics]
+
+       ---
+
+       ## Future Considerations (Won't Have Now)
+
+       [List won't have epics with brief rationale]
+
+       ---
+
+       ## Dependency Graph
+
+       ```
+       Epic 001 (Foundation)
+           ↓
+       Epic 002 (Auth) ─────┐
+           ↓                │
+       Epic 003 (Core) ←────┘
+           ↓
+       Epic 004 (Reporting)
+       ```
+
+       ## Success Metrics
+
+       Track these metrics to measure epic success:
+
+       1. [Metric from product brief]
+       2. [Metric from product brief]
+       3. [Metric from product brief]
+
+       ---
+
+       ## Next Steps
+
+       1. Review and approve roadmap
+       2. Run `/create-stories` for Epic 001
+       3. Begin sprint planning for first epic
+       ```
+
+    2. SAVE roadmap to epics/ROADMAP.md
+
+    3. DISPLAY:
+       "✅ Roadmap created: epics/ROADMAP.md"
+
+  output: roadmap_created
+  tool_usage:
+    - Write: Create ROADMAP.md
+    - Organize: Sequence epics by priority and dependencies
+
+step_9_generate_summary:
+  name: Generate Epic Creation Summary
+  action: |
+    DISPLAY comprehensive summary:
+
+    "
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    🎉 Epic Creation Complete!
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    📊 Summary
+
+    Total Epics Created: [N]
+
+    Priority Breakdown:
+    - 🔴 Must Have:  [N] epics ([X]% of total)
+    - 🟡 Should Have: [N] epics ([X]% of total)
+    - 🟢 Could Have:  [N] epics ([X]% of total)
+    - ⚪ Won't Have:  [N] epics ([X]% of total)
+
+    Size Breakdown:
+    - XS: [N] epics (~[X] weeks)
+    - S:  [N] epics (~[X] weeks)
+    - M:  [N] epics (~[X] weeks)
+    - L:  [N] epics (~[X] weeks)
+    - XL: [N] epics (~[X] weeks)
+
+    MVP Scope (Must Have epics):
+    - Epics: [N]
+    - Estimated Duration: [X] weeks
+    - Recommended Team: [N] developers
+
+    📁 Files Created
+
+    - epics/ROADMAP.md
+    - epics/epic-001-[name].md
+    - epics/epic-002-[name].md
+    - ... ([N] total epic files)
+
+    🎯 What's Next?
+
+    1. **Review Epics** 👀
+       - Read each epic document
+       - Validate scope and goals
+       - Get stakeholder approval
+
+    2. **Create Stories** 📝
+       Command: /create-stories
+       - Break epics into user stories
+       - Define acceptance criteria
+       - Estimate story points
+
+    3. **Plan First Sprint** 🏃
+       Command: /sprint-planning
+       - Select stories for Sprint 1
+       - Define sprint goal
+       - Validate capacity
+
+    📚 Resources
+
+    - View Roadmap: epics/ROADMAP.md
+    - All Epics: epics/
+    - Next Workflow: /create-stories
+
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    "
+
+  output: summary_displayed
+  tool_usage:
+    - Display: Comprehensive summary
+
+@success_criteria
+epics_created:
+  condition: All epics have markdown documents in epics/ directory
+  validation: Each epic has required sections (Goal, Scope, Success Criteria, Dependencies)
+
+prioritization_complete:
+  condition: All epics have MoSCoW priority assigned
+  validation: MVP scope (Must Have) is realistic (<40% of total epics)
+
+roadmap_exists:
+  condition: epics/ROADMAP.md exists
+  validation: Roadmap sequences epics logically based on dependencies
+
+user_approval:
+  condition: User approves epic groupings, priorities, and definitions
+  validation: User explicitly confirms readiness to proceed
+
+@error_handling
+product_brief_not_found:
+  action: Display error and suggest running /product-brief
+  retry: false
+
+epics_directory_exists:
+  action: Ask user if okay to overwrite or merge
+  retry: true
+
+user_cancels:
+  action: Save progress to epics/.draft/ and exit gracefully
+  retry: false
+
+@integration_with_workflows
+called_by:
+  - product-brief (optional next step)
+  - architecture (optional, can run after)
+
+calls:
+  - create-stories (natural next step)
+  - guided-mode (if beginner user)
+  - arch-enforcer (optional, for technical validation)
+
+next_recommended:
+  - /create-stories (to break epics into stories)
+
+@quality_standards
+epic_quality:
+  - Clear, measurable goal
+  - Well-defined scope (in/out)
+  - Realistic size (not XL if possible)
+  - Dependencies identified
+  - Success criteria defined
+
+roadmap_quality:
+  - Logical sequencing
+  - Dependency graph clear
+  - MVP scope realistic
+  - Timeline estimates reasonable
+
+@metadata
+estimated_duration: 1-2 hours
+user_involvement: High (interactive, iterative)
+automation_level: Medium (suggests groupings, but user decides)
+beginner_friendly: Yes (guided mode explains epic concepts)
+output_format: Markdown documents
+version: 1.0.0
+created: 2025-11-18
+last_updated: 2025-11-18

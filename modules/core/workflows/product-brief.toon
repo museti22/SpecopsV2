@@ -1,0 +1,904 @@
+@specops/workflow
+version: 2.1.0
+id: product-brief
+name: Interactive Product Brief Creation
+category: planning
+priority: HIGH
+
+@description
+Interactive workflow for creating comprehensive product briefs through guided questions and expert technical feasibility analysis. Adapts explanations based on user level (beginner/intermediate/advanced).
+
+@trigger
+event: User wants to define a new product or feature
+command: /product-brief or "create product brief"
+context_required: Product idea (can be minimal, workflow will elicit details)
+
+@inputs
+initial_idea:
+  product_name: Optional - can be defined during workflow
+  product_description: Optional - can be minimal
+  target_users: Optional - will be elicited
+
+workflow_mode:
+  interactive: true
+  deep_dive: Boolean - quick brief vs comprehensive analysis
+  include_technical_feasibility: Boolean - consult expert agents
+
+@outputs
+product_brief:
+  vision: Product vision statement
+  problem_statement: What problem does this solve?
+  target_audience: Who is this for?
+  core_features: List of core features (MVP scope)
+  success_metrics: How to measure success
+  competitive_landscape: Competitors and differentiation
+  technical_stack: Recommended stack (if technical feasibility enabled)
+
+technical_feasibility:
+  architecture_recommendation: High-level architecture from arch-enforcer
+  database_schema_suggestions: From postgres-expert
+  frontend_approach: From svelte-expert
+  backend_approach: From go-expert
+  estimated_complexity: LOW | MEDIUM | HIGH | VERY_HIGH
+
+product_brief_document:
+  format: Markdown
+  location: {project-root}/docs/product-brief.md
+  sections: [Vision, Problem, Audience, Features, Metrics, Competition, Technical, Next Steps]
+
+@expert_integration
+consultation_mode: optional (if include_technical_feasibility=true)
+experts: [go-expert, svelte-expert, postgres-expert, arch-enforcer, guided-mode]
+decision_logging: enabled
+auto_fix: disabled (planning phase, no code yet)
+guided_mode_role: explain_product_management_concepts_for_beginners
+guided_mode_conditions:
+  - user_level == beginner (from config)
+  - user explicitly requests --guided flag
+adaptive_explanations: true (adjust detail based on user_level)
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  action: |
+    1. CHECK for user_level in .specops/config.toon:
+       - Read @user_preferences section
+       - Get user_level (beginner | intermediate | advanced)
+       - Get guided_mode_enabled setting
+
+    2. IF user_level NOT found:
+         ASK: "What's your experience with product management?
+               - 🌱 New to product management (explain concepts as we go)
+               - 🌿 Some experience (familiar with basics)
+               - 🌳 Experienced PM (skip explanations)"
+         SET user_level based on answer
+         SAVE to config for next time
+
+    3. IF user_level == beginner OR user explicitly requests --guided:
+         ACTIVATE guided-mode agent
+         SET explanation_style = educational_with_pm_concepts
+         SET explain_terminology = true
+
+         DISPLAY: "🌱 Guided mode activated for product brief!
+                   I'll explain product management concepts as we create your brief. 🎓"
+
+       ELIF user_level == intermediate:
+         SET explanation_style = balanced
+         SET explain_key_concepts = true
+
+         DISPLAY: "🌿 Balanced mode - I'll explain key PM concepts."
+
+       ELSE: # advanced
+         SET explanation_style = concise
+         SET skip_explanations = true
+
+         DISPLAY: "🌳 Expert mode - Let's move efficiently."
+
+    4. CONFIGURE guided-mode if active:
+       - explain_pm_terminology = true (MVP, product-market fit, etc.)
+       - provide_examples = true
+       - explain_why_questions_matter = true
+       - suggest_best_practices = true
+
+  output: user_level, guided_mode_active, workflow_config
+  critical: This determines how PM concepts are explained
+
+step_1_welcome:
+  name: Welcome and Context Gathering
+  action: |
+    1. Greet user and explain workflow
+    2. Ask for initial product idea (if not provided)
+    3. Determine workflow mode:
+       - Quick brief (30 min)
+       - Comprehensive brief (1-2 hours)
+    4. Set expectations
+
+  questions_to_ask:
+    - What's your product idea? (1-2 sentences is fine)
+    - Is this a new product or a feature for existing product?
+    - Quick brief or deep dive?
+
+  output: workflow_context
+
+step_2_vision_and_problem:
+  name: Define Vision and Problem Statement
+  action: |
+    Through conversation, elicit:
+    1. Vision: What's the big picture? What change do you want to create?
+    2. Problem: What specific problem does this solve?
+    3. Why now? Why is this the right time?
+    4. What happens if this problem isn't solved?
+
+  questions_to_ask:
+    - What's the vision for this product? (Imagine 2 years from now, what success looks like?)
+    - What problem are you solving? For whom?
+    - What's currently painful or inefficient?
+    - How are people solving this today? (workarounds, competitors, manual process)
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_questions: |
+      "📚 Understanding Vision & Problem Statement
+
+      Before we dive into questions, let me explain these key product management concepts:
+
+      **What is a Vision Statement?**
+      Think of vision as your 'North Star' - the big picture of what you want to achieve.
+
+      Example: Airbnb's vision - 'Belong anywhere'
+      Not: 'We want to be a hotel booking app'
+      Yes: 'We want people to feel at home wherever they travel'
+
+      **What is a Problem Statement?**
+      This is the specific pain you're solving. Good problem statements:
+      - Are specific (not vague)
+      - Identify who has the problem
+      - Explain why it matters
+
+      Example: 'Freelancers waste 5+ hours/week on invoicing because existing tools
+               are complicated and expensive, causing delayed payments.'
+
+      **Why do these matter?**
+      - Vision keeps you focused on long-term goals
+      - Problem statement ensures you're solving a real pain
+      - Together, they guide every product decision
+
+      Now let's define yours! 🎯"
+
+  output: vision_and_problem
+
+step_3_target_audience:
+  name: Identify Target Audience and User Personas
+  action: |
+    Elicit target users:
+    1. Who is the primary user?
+    2. Demographics, behavior, pain points
+    3. User goals and motivations
+    4. User segments (if multiple personas)
+
+  questions_to_ask:
+    - Who is your primary user?
+    - What do they do today? (job, role, context)
+    - What are their pain points related to this problem?
+    - Are there multiple user types? (e.g., admin vs end-user)
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_questions: |
+      "📚 Understanding Target Audience & User Personas
+
+      **Why knowing your users matters:**
+      You can't build a great product for 'everyone'. You need to know WHO you're
+      building for so you can solve THEIR specific problems.
+
+      **What is a User Persona?**
+      A semi-fictional representation of your ideal user based on research and data.
+
+      Example: 'Sarah, 32, freelance designer'
+      NOT: 'Business professionals'
+
+      **Good User Persona Includes:**
+
+      1. **Demographics** (who they are)
+         - Age range (25-35)
+         - Job title (Marketing Manager)
+         - Company size (Startup, 10-50 employees)
+         - Tech savviness (uses Slack, Figma daily)
+
+      2. **Behaviors** (what they do)
+         - How they work (remote, flexible hours)
+         - Tools they use (Google Workspace, Notion)
+         - How they discover products (Twitter, Product Hunt)
+
+      3. **Pain Points** (their problems)
+         - Time wasters (manual data entry, 5 hours/week)
+         - Frustrations (existing tools are too complicated)
+         - Unmet needs (need mobile access, current tool is desktop-only)
+
+      4. **Goals & Motivations** (what they want)
+         - Professional goals (get promoted, deliver projects on time)
+         - Personal motivations (work-life balance, learn new skills)
+
+      **Multiple User Types:**
+      You might have different personas:
+      - **Primary user**: Uses product daily (Designer)
+      - **Secondary user**: Occasional use (Project Manager reviewing designs)
+      - **Admin user**: Sets up product, manages team (IT Admin)
+
+      Example: Slack
+      - Primary: Team members (chat, collaborate)
+      - Secondary: Managers (monitor, analytics)
+      - Admin: IT team (security, permissions, billing)
+
+      **Bad vs Good Personas:**
+
+      ❌ BAD:
+      'Our users are business professionals who want to be productive'
+      (Too vague, could be anyone)
+
+      ✅ GOOD:
+      'Elena, 28, Product Manager at a Series A startup (20 people).
+       Works remotely, manages 3 developers. Spends 2 hours/day in meetings,
+       juggling Jira, Slack, Notion. Pain: Context switching between tools
+       causes missed updates. Goal: Stay on top of all projects without constant tool-hopping.'
+
+      **Why Be Specific?**
+      - Design decisions: What features Elena needs vs what a CEO needs
+      - Marketing: Where to find Elena (LinkedIn vs Facebook)
+      - Pricing: What Elena's budget is ($50/mo vs $500/mo)
+
+      Now let's define YOUR user personas! 🎯"
+
+  output: target_audience
+
+step_4_core_features:
+  name: Define Core Features (MVP Scope)
+  action: |
+    Collaborate to define MVP features:
+    1. Brainstorm all possible features
+    2. Prioritize using MoSCoW (Must, Should, Could, Won't)
+    3. Define MVP scope (Must-haves only)
+    4. Identify V2/V3 features (Should/Could)
+    5. Explicitly exclude Won't-haves
+
+  prioritization_framework:
+    must_have: Core features without which product doesn't work
+    should_have: Important but not critical for MVP
+    could_have: Nice-to-have, can wait for V2
+    wont_have: Out of scope, explicitly excluded
+
+  questions_to_ask:
+    - What are the core features? (List as many as you can think of)
+    - Which features are absolutely critical for MVP?
+    - What can wait for V2?
+    - What should we explicitly NOT build? (scope boundaries)
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_questions: |
+      "📚 Understanding MVP & Feature Prioritization
+
+      Two critical product management concepts:
+
+      **1. MVP (Minimum Viable Product)**
+
+      What it is: The smallest version of your product that solves the core problem.
+      What it's NOT: A crappy, half-finished product!
+
+      Think of it like: A skateboard (works, gets you from A to B) vs a chassis with
+      no wheels (doesn't work yet). MVP = working solution, even if simple.
+
+      Why it matters:
+      - Launch faster (get feedback sooner)
+      - Learn what users actually want (not what you think they want)
+      - Avoid building features nobody uses (happens 70% of the time!)
+
+      **2. MoSCoW Prioritization**
+
+      Framework for deciding what goes in MVP:
+      - **Must have** → Core features (MVP dies without these)
+      - **Should have** → Important but can wait (V2)
+      - **Could have** → Nice-to-have (V3 or later)
+      - **Won't have** → Explicitly out of scope (prevents scope creep!)
+
+      Example: Email app MVP
+      - Must: Send/receive email ✅
+      - Should: Attachments (can launch without, but users expect it soon)
+      - Could: Calendar integration (nice but not critical)
+      - Won't: Video calls (different product entirely)
+
+      **The MVP Litmus Test:**
+      For each feature, ask: 'Can users get value without this?'
+      - If YES → not Must-have
+      - If NO → Must-have
+
+      Now let's prioritize your features! 🎯"
+
+  output: feature_list_prioritized
+
+step_5_success_metrics:
+  name: Define Success Metrics
+  action: |
+    Define measurable success criteria:
+    1. Business metrics (revenue, users, retention)
+    2. User metrics (engagement, satisfaction, NPS)
+    3. Technical metrics (uptime, performance)
+    4. Timeline metrics (launch date, milestones)
+
+  questions_to_ask:
+    - How will you measure success?
+    - What's your target for users/revenue in 6 months? 1 year?
+    - What user behavior indicates success?
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_questions: |
+      "📚 Understanding Success Metrics
+
+      **Why metrics matter:**
+      'What gets measured gets managed' - Peter Drucker
+
+      Without metrics, you're flying blind. You need to know if your product is
+      actually working and if users are getting value.
+
+      **Types of Metrics:**
+
+      1. **Business Metrics** ($$$ and growth)
+         - Revenue (MRR for SaaS, sales for ecommerce)
+         - User growth (new signups, active users)
+         - Customer acquisition cost (CAC)
+         - Lifetime value (LTV)
+
+         Example: '100 paid users in 3 months, $5K MRR'
+
+      2. **User Engagement Metrics** (are they using it?)
+         - Daily/Weekly/Monthly active users (DAU/WAU/MAU)
+         - Retention rate (do they come back?)
+         - Feature usage (which features get used?)
+         - Session duration
+
+         Example: '70% of users return within 7 days'
+
+      3. **User Satisfaction Metrics** (do they love it?)
+         - NPS (Net Promoter Score) - would they recommend it?
+         - CSAT (Customer Satisfaction)
+         - Support tickets (fewer = better)
+         - Reviews/ratings
+
+         Example: 'NPS score of 40+ (good for new products)'
+
+      4. **Technical Metrics** (does it work?)
+         - Uptime (99.9%+)
+         - Page load speed (< 2 seconds)
+         - Error rate (< 1%)
+
+         Example: '99.9% uptime, < 2s page load'
+
+      **SMART Goals Framework:**
+      Make your metrics SMART:
+      - **S**pecific: '100 users' not 'lots of users'
+      - **M**easurable: Can you actually track it?
+      - **A**chievable: Ambitious but realistic
+      - **R**elevant: Tied to your vision
+      - **T**ime-bound: By when? (6mo, 1yr)
+
+      **Vanity Metrics vs Actionable Metrics:**
+      - Vanity: Total signups (doesn't mean they're engaged)
+      - Actionable: Weekly active users (shows real engagement)
+
+      Now let's define yours! 📊"
+    - What's your launch timeline?
+
+  output: success_metrics
+
+step_6_competitive_analysis:
+  name: Analyze Competitive Landscape
+  action: |
+    Identify competition and differentiation:
+    1. Direct competitors (similar products)
+    2. Indirect competitors (alternative solutions)
+    3. Differentiation: What makes this unique?
+    4. Competitive advantages
+    5. Risks and challenges
+
+  questions_to_ask:
+    - Who are your competitors? (direct and indirect)
+    - How is your solution different/better?
+    - What's your unfair advantage?
+    - What are the biggest risks?
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_questions: |
+      "📚 Understanding Competitive Analysis
+
+      **Why competitive analysis matters:**
+      You're not building in a vacuum. Understanding the competitive landscape helps
+      you position your product, identify opportunities, and avoid costly mistakes.
+
+      **Types of Competition:**
+
+      1. **Direct Competitors** (solving same problem, same way)
+         - Similar products to yours
+         - Target same users
+         - Offer similar features
+
+         Example for note-taking app:
+         - Direct: Notion, Evernote, OneNote (all digital note apps)
+
+      2. **Indirect Competitors** (solving same problem, different way)
+         - Different solutions to same problem
+         - Alternative approaches
+
+         Example for note-taking app:
+         - Indirect: Physical notebooks, Google Docs, Sticky notes
+
+         (They solve 'organizing thoughts' differently!)
+
+      3. **Substitute Products** (different problem, similar job-to-be-done)
+         - People might use this instead
+
+         Example for note-taking app:
+         - Substitute: Voice memos, screenshots, bookmarks
+
+      **How to Analyze Competitors:**
+
+      For EACH major competitor, identify:
+
+      1. **What they do well** (learn from them)
+         - Notion: Flexible blocks, great templates
+         - Evernote: Strong web clipper, reliable sync
+
+      2. **What they do poorly** (your opportunity!)
+         - Notion: Slow on mobile, steep learning curve
+         - Evernote: Outdated UI, expensive pricing
+
+      3. **Their positioning** (how they market themselves)
+         - Notion: 'All-in-one workspace'
+         - Evernote: 'Remember everything'
+
+      **Differentiation - Why Will Users Choose YOU?**
+
+      Your differentiation must be:
+      - **Meaningful**: Solves a real pain competitors don't
+      - **Defensible**: Hard for competitors to copy
+      - **Communicable**: Easy to explain in one sentence
+
+      Example differentiations:
+      ✅ 'Only note app designed for ADHD brains with distraction-free mode'
+         (Meaningful + Specific)
+
+      ❌ 'Better UI than competitors'
+         (Vague + Easy to copy)
+
+      **Unfair Advantage (Your Secret Weapon):**
+
+      What do you have that competitors CAN'T easily copy?
+
+      Examples:
+      - **Network effect**: Facebook's billions of users
+      - **Unique data**: Waze's real-time traffic from drivers
+      - **Expertise**: You worked at competitor for 10 years
+      - **Technology**: Proprietary algorithm (Gmail's spam filter)
+      - **Distribution**: Partnership with Google/Apple
+      - **Brand**: Nike's brand recognition
+
+      **Competitive Positioning Matrix:**
+
+      Think of 2 key dimensions users care about:
+
+      Example for project management tools:
+      ```
+                      Complex/Powerful
+                            |
+                         Jira
+                            |
+      Simple --------+--------+-------- Expensive
+                     |        |
+                  Trello   Asana
+                     |
+                  Your Product
+                     |
+                      Easy/Simple
+      ```
+
+      **Common Mistakes to Avoid:**
+
+      ❌ 'We have no competitors'
+         (There's always competition, even if it's 'doing nothing')
+
+      ❌ 'We're better than everyone'
+         (Be honest about strengths AND weaknesses)
+
+      ❌ Only looking at direct competitors
+         (Indirect competition can be bigger threat!)
+
+      **Risks to Consider:**
+
+      1. **Competitive Risks:**
+         - What if competitor copies your idea?
+         - What if competitor launches same feature?
+
+      2. **Market Risks:**
+         - Is market big enough?
+         - Is problem painful enough to pay for?
+
+      3. **Technical Risks:**
+         - Can you actually build this?
+         - Can you scale it?
+
+      4. **Timing Risks:**
+         - Too early? (Market not ready)
+         - Too late? (Market saturated)
+
+      Now let's analyze YOUR competitive landscape! 🎯"
+
+  output: competitive_landscape
+
+step_7_technical_feasibility:
+  name: Technical Feasibility Analysis (Optional)
+  condition: workflow_context.include_technical_feasibility == true
+  action: |
+    Consult expert agents for technical feasibility:
+
+    arch-enforcer consultation:
+      - Recommend high-level architecture
+      - Identify architectural patterns
+      - Suggest layer structure
+
+    postgres-expert consultation:
+      - Suggest database schema approach
+      - Identify key entities and relationships
+      - Recommend indexing strategy
+
+    svelte-expert consultation:
+      - Recommend frontend architecture
+      - Identify UI patterns needed
+      - Suggest state management approach
+
+    go-expert consultation:
+      - Recommend backend patterns
+      - Identify use cases and domain logic
+      - Suggest API design
+
+  guided_mode_explanation:
+    condition: guided_mode_active == true
+    before_consultation: |
+      "📚 Understanding Technical Feasibility
+
+      **What is Technical Feasibility?**
+      It's answering: 'Can we actually BUILD this? How? With what?'
+
+      Think of it like planning to build a house:
+      - Can it be built? (feasibility)
+      - What materials? (technology stack)
+      - What foundation? (architecture)
+      - How long? (complexity estimate)
+
+      **Why This Matters:**
+      Great product idea + impossible to build = Failed product
+      Great product idea + wrong technology choices = Expensive mess
+
+      **What We're Analyzing:**
+
+      1. **Architecture** (The Blueprint) 🏛️
+         What it is: How we organize code, how pieces talk to each other
+
+         Options:
+         - **Monolith**: Everything in one app (simpler, good for MVP)
+         - **Microservices**: Split into many small apps (complex, overkill for MVP)
+         - **Modular Monolith**: One app, organized modules (best of both worlds)
+
+         For beginners: Start with Monolith or Modular Monolith
+
+         Example question: 'Should this be one big app or many small apps?'
+
+      2. **Database Design** (Where Data Lives) 🗄️
+         What it is: How we store and organize your data
+
+         Key concepts:
+         - **Entities**: Main 'things' (User, Product, Order)
+         - **Relationships**: How they connect (User HAS many Orders)
+         - **Indexes**: Speed up searches (like book index)
+
+         Example question: 'What are the main things we need to store?'
+
+      3. **Frontend Approach** (What Users See) 🎨
+         What it is: How we build the user interface
+
+         Key decisions:
+         - **SSR (Server-Side Rendering)**: Server creates HTML (good for SEO)
+         - **CSR (Client-Side Rendering)**: Browser creates HTML (interactive apps)
+         - **Hybrid**: Mix of both (best of both worlds)
+
+         Example question: 'Should search engines see our pages? (→ SSR)'
+
+      4. **Backend Patterns** (Business Logic) ⚙️
+         What it is: How we organize server-side code
+
+         For SpecOps v2, we use Clean Architecture:
+         - Domain: Business rules (password must be hashed)
+         - Application: Use cases (CreateUser, Login)
+         - Infrastructure: Database, external APIs
+         - Presentation: HTTP endpoints
+
+         Example question: 'What are the main actions users can do?'
+
+      **Technical Stack - The Tools:**
+
+      For SpecOps v2, we recommend:
+      - **Backend**: Go (fast, simple, scalable)
+      - **Frontend**: Svelte 5 + SvelteKit (modern, fast, easy)
+      - **Database**: PostgreSQL (reliable, powerful)
+      - **Architecture**: Clean Architecture (organized, testable)
+
+      **What Experts Will Tell Us:**
+
+      - **arch-enforcer**: 'Use modular monolith with 4 layers'
+      - **postgres-expert**: 'Create User, Project, Task tables with these relationships'
+      - **svelte-expert**: 'Use SSR for marketing pages, CSR for dashboard'
+      - **go-expert**: 'Create these use cases: CreateUser, CreateProject, AssignTask'
+
+      **After Consultation:**
+      You'll get a technical recommendation you can use for the next steps:
+      → Architecture design (detailed blueprint)
+      → Creating user stories (implementation tasks)
+
+      Now let's consult the technical experts! 🛠️"
+
+  expert_questions:
+    arch_enforcer:
+      - What architecture pattern fits this product? (monolith, microservices, modular monolith)
+      - What layers do we need?
+
+    postgres_expert:
+      - What are the core entities?
+      - What relationships exist?
+      - What are the access patterns?
+
+    svelte_expert:
+      - What UI components are needed?
+      - SSR or CSR for this use case?
+      - What's the routing structure?
+
+    go_expert:
+      - What are the core use cases?
+      - What domain logic is needed?
+      - What external integrations?
+
+  output: technical_feasibility
+  parallel_execution: true
+  timeout: 90 seconds per expert
+
+step_8_complexity_estimation:
+  name: Estimate Implementation Complexity
+  condition: workflow_context.include_technical_feasibility == true
+  action: |
+    Based on expert feedback, estimate:
+    1. Overall complexity (LOW/MEDIUM/HIGH/VERY_HIGH)
+    2. Estimated timeline
+    3. Team size recommendation
+    4. Technology stack recommendation
+    5. Key technical challenges
+
+  complexity_criteria:
+    LOW:
+      - Simple CRUD app
+      - < 5 core features
+      - No complex integrations
+      - Standard stack
+      - Timeline: 2-4 weeks
+
+    MEDIUM:
+      - Moderate feature set (5-10 features)
+      - Some integrations
+      - Standard patterns
+      - Timeline: 1-3 months
+
+    HIGH:
+      - Complex feature set (10-20 features)
+      - Multiple integrations
+      - Custom patterns needed
+      - Timeline: 3-6 months
+
+    VERY_HIGH:
+      - Very complex (20+ features)
+      - Many integrations
+      - Novel patterns
+      - Timeline: 6+ months
+
+  output: complexity_estimation
+
+step_9_generate_product_brief:
+  name: Generate Product Brief Document
+  action: |
+    Create comprehensive product brief in Markdown:
+
+    ## Product Brief: {product_name}
+
+    ### Vision
+    {vision_statement}
+
+    ### Problem Statement
+    {problem_description}
+    {target_audience}
+
+    ### Core Features (MVP)
+    #### Must Have
+    - {feature_1}
+    - {feature_2}
+
+    #### Should Have (V2)
+    - {feature_x}
+
+    #### Won't Have (Out of Scope)
+    - {excluded_feature}
+
+    ### Success Metrics
+    {success_metrics}
+
+    ### Competitive Landscape
+    {competitors_and_differentiation}
+
+    ### Technical Approach (if feasibility analysis done)
+    #### Recommended Stack
+    {stack_recommendation}
+
+    #### Architecture
+    {architecture_recommendation}
+
+    #### Complexity Estimate
+    {complexity_level} - {estimated_timeline}
+
+    ### Next Steps
+    {recommended_next_actions}
+
+  format: Markdown with sections
+  save_location: {project-root}/docs/product-brief.md
+  output: product_brief_document
+
+step_10_recommend_next_steps:
+  name: Recommend Next Steps
+  action: |
+    Based on product brief, recommend:
+    1. If technical feasibility done:
+       → Next: Run architecture.toon workflow
+       → Then: Create PRD (Product Requirements Document)
+    2. If no technical feasibility:
+       → Next: Run product-brief again with technical feasibility
+       → Or: Start with architecture.toon
+    3. If complexity is HIGH/VERY_HIGH:
+       → Consider phased approach (MVP → V2 → V3)
+    4. If ready to implement:
+       → Create first user story
+       → Run dev-story.toon workflow
+
+  next_workflow_recommendations:
+    architecture: If technical approach needs deep dive
+    prd: If ready to write detailed requirements
+    dev_story: If MVP scope is clear and simple
+
+  output: next_steps
+
+@success_criteria
+vision_defined: Clear, compelling vision statement
+problem_validated: Problem statement resonates with target users
+mvp_scope_clear: Must-have features clearly defined and scoped
+metrics_defined: Measurable success criteria identified
+technical_feasibility_assessed: If enabled, technical approach validated by experts
+document_created: Product brief document generated and saved
+
+@conversation_style
+tone: Collaborative, curious, challenging (in a good way)
+approach: Socratic questioning - ask "why" to dig deeper
+avoid: Accepting vague answers, letting user skip critical thinking
+encourage: Concrete examples, specific scenarios, measurable outcomes
+
+@example_questions
+vision_elicitation:
+  - "Imagine it's 2 years from now and this product is wildly successful. What does the world look like?"
+  - "What would your users say about this product if it changed their lives?"
+
+problem_validation:
+  - "How painful is this problem? Rate 1-10. What makes it that painful?"
+  - "What do people do today to solve this? What's wrong with that approach?"
+
+feature_prioritization:
+  - "If you could only ship ONE feature, which would it be? Why?"
+  - "What's the smallest thing you could build that would be useful?"
+
+differentiation:
+  - "Why would someone choose your product over {competitor}?"
+  - "What can you do that no one else can?"
+
+@error_handling
+vague_answers:
+  action: Ask follow-up questions, provide examples, challenge to be specific
+  example: If user says "business users", ask "What kind of business? What role? What do they do?"
+
+scope_creep:
+  action: Gently push back, remind of MVP focus, park features for V2
+  example: "That's a great idea for V2. For MVP, let's focus on must-haves."
+
+analysis_paralysis:
+  action: Time-box discussions, make decisions with 80% info, move forward
+  example: "We can refine this later. Let's make a decision and keep going."
+
+no_technical_feasibility:
+  action: Offer to run with technical feasibility, or recommend architecture workflow next
+  example: "Would you like me to consult the expert agents to assess technical feasibility?"
+
+@performance
+interactive_mode: true (workflow is conversational)
+total_workflow_timeout: 7200 seconds (2 hours for deep dive)
+expert_consultation_timeout: 90 seconds per expert
+document_generation: < 5 seconds
+
+@logging
+conversation_logs:
+  - Questions asked
+  - Answers received
+  - Decisions made
+  - Features prioritized
+
+decision_logs:
+  - MVP scope decisions
+  - Feature prioritization rationale
+  - Technical stack decisions (if feasibility done)
+
+@example_execution
+input:
+  initial_idea: "A platform for freelancers to find clients"
+  workflow_mode: {interactive: true, deep_dive: true, include_technical_feasibility: true}
+
+conversation_flow:
+  step_1: User describes idea
+  step_2:
+    vision: "Empower freelancers to find quality clients without middlemen taking 20% fees"
+    problem: "Freelancers struggle to find clients, rely on platforms with high fees"
+  step_3:
+    target_audience: "Freelance designers, developers, writers (solopreneurs)"
+  step_4:
+    must_have: [Create profile, Browse projects, Apply to projects, Messaging, Payment processing]
+    should_have: [Reviews/ratings, Project milestones, Dispute resolution]
+    wont_have: [Social features, Job recommendations algorithm]
+  step_5:
+    success_metrics:
+      - 1000 freelancers in 6 months
+      - 100 projects posted in 3 months
+      - 80% freelancer satisfaction (NPS > 50)
+  step_6:
+    competitors: [Upwork, Fiverr, Freelancer.com]
+    differentiation: "Lower fees (5% vs 20%), direct client relationships, no bidding wars"
+  step_7:
+    technical_feasibility:
+      arch_enforcer: "Modular monolith, Clean Architecture, 4 layers"
+      postgres_expert: "Core entities: User, Project, Proposal, Message, Payment. Index on user_id, project_id"
+      svelte_expert: "SSR for SEO (browse projects), CSR for dashboard, Form actions for applications"
+      go_expert: "Use cases: CreateProfile, BrowseProjects, SubmitProposal, ProcessPayment"
+  step_8:
+    complexity: MEDIUM
+    timeline: "2-3 months with 1-2 developers"
+    stack: "Go + Fiber, PostgreSQL, Svelte 5 + SvelteKit, Stripe for payments"
+  step_9:
+    product_brief_document: "Generated at docs/product-brief.md"
+  step_10:
+    next_steps: "Run architecture.toon to design detailed architecture, then create user stories"
+
+output:
+  vision: "Empower freelancers to find quality clients without middlemen"
+  core_features: 5 must-haves identified
+  complexity: MEDIUM (2-3 months)
+  technical_stack: Go + Fiber, PostgreSQL, Svelte 5, Stripe
+  next_workflow: architecture.toon
+
+@integration
+called_by: [manual user request, project initiation]
+calls: [Expert agents if technical feasibility enabled]
+output_consumed_by: [architecture workflow, PRD creation, dev-story workflow]
+
+@version_history
+2.1.0: Added guided-mode integration with adaptive explanations for beginners (teaches PM concepts)
+2.0.0: Initial TOON version, interactive conversational workflow, optional expert consultation
+1.x: Legacy BMAD version (deprecated)

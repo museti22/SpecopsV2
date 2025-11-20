@@ -1,0 +1,56 @@
+@specops/workflow
+version: 2.0.0
+id: test-workflow
+name: Test Workflow
+category: testing
+priority: MEDIUM
+
+@description
+This is a test workflow for unit testing.
+It contains multiple sections to validate TOON parsing.
+
+@workflow_steps
+
+validate_input:
+  name: Validate Input
+  action: |
+    Validate the input parameters before processing.
+    Check for required fields and data types.
+  output: validation_result
+  tool_usage:
+    - Glob: Search for configuration files
+    - Read: Read validation rules
+
+process_data:
+  name: Process Data
+  action: |
+    Process the validated input data.
+    Transform and prepare for output.
+  output: processed_data
+  tool_usage:
+    - Edit: Update configuration files
+    - Write: Write processed results
+
+@success_criteria
+input_validated: All input parameters are valid
+data_processed: Data is successfully transformed
+output_generated: Output files are created
+
+@error_handling
+invalid_input:
+  action: Display validation errors and stop
+  retry: false
+
+processing_error:
+  action: Log error and attempt recovery
+  retry: true
+  max_retries: 3
+
+@integration_with_workflows
+Called by: parent-workflow
+Calls: child-workflow-a, child-workflow-b
+
+@variables
+input_file: Path to input file
+output_dir: Directory for output files
+max_retries: Maximum retry attempts

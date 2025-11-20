@@ -1,0 +1,153 @@
+@toon/knowledge-base
+version: 1.0
+language: svelte
+framework: svelte5+sveltekit
+category: anti-patterns
+expert: svelte-expert
+last_updated: 2025-11-18
+
+# Svelte 5 + SvelteKit Anti-Patterns
+
+@anti-pattern[id=sv-001, severity=CRITICAL, auto_fix=true]
+name: Reactive Assignment Without $state
+category: svelte5_runes
+bad: let count = 0 // NOT reactive in Svelte 5!
+good: let count = $state(0)
+reason: Svelte 5 requires explicit $state() for reactivity
+fix_strategy: Wrap with $state()
+
+@anti-pattern[id=sv-002, severity=MAJOR, auto_fix=true]
+name: Derived Without $derived
+category: svelte5_runes
+bad: let doubled = count * 2 // NOT reactive!
+good: let doubled = $derived(count * 2)
+reason: $derived() creates reactive computed values
+fix_strategy: Wrap with $derived()
+
+@anti-pattern[id=sv-003, severity=MINOR, auto_fix=true]
+name: Using on:event Instead of onevent
+category: svelte5_syntax
+bad: <button on:click={handler}>
+good: <button onclick={handler}>
+reason: Svelte 5 uses onevent (no colon) for DOM standard consistency
+fix_strategy: Remove colon from event handlers
+
+@anti-pattern[id=sv-010, severity=CRITICAL, auto_fix=false]
+name: Form Actions in Wrong File
+category: sveltekit_data_flow
+bad: // +page.ts - export const actions = {...}
+good: // +page.server.ts - export const actions = {...}
+reason: Form actions MUST run server-side, ONLY in .server.ts
+fix_strategy: Move to +page.server.ts or +layout.server.ts
+
+@anti-pattern[id=sv-011, severity=CRITICAL, auto_fix=true]
+name: redirect/error Not Thrown
+category: sveltekit_data_flow
+bad: return redirect(302, '/dashboard')
+good: throw redirect(302, '/dashboard')
+reason: redirect() and error() MUST be thrown to interrupt execution
+fix_strategy: Add throw keyword
+
+@anti-pattern[id=sv-012, severity=MAJOR, auto_fix=false]
+name: Error Boundary Placement
+category: sveltekit_routing
+bad: routes/profile/+page.svelte + routes/profile/+error.svelte
+good: routes/+error.svelte (parent dir)
+reason: Error boundaries must be ABOVE failing routes
+fix_strategy: Move +error.svelte to parent directory
+
+@anti-pattern[id=sv-013, severity=CRITICAL, auto_fix=false]
+name: Server-Only Code in Universal Load
+category: sveltekit_data_flow
+bad: // +page.ts - import { db } from '$lib/server/database'
+good: // +page.server.ts - import { db } from '$lib/server/database'
+reason: Universal loads run on client too. Server code = .server.ts only
+fix_strategy: Move to +page.server.ts
+
+@anti-pattern[id=sv-020, severity=MAJOR, auto_fix=false]
+name: Prop Drilling
+category: state_management
+bad: App → Parent → Child → GrandChild (passing props 3+ levels)
+good: setContext('user', userStore); const user = getContext('user')
+reason: Prop drilling = tight coupling. Use context or stores.
+fix_strategy: Use context API or store
+
+@anti-pattern[id=sv-021, severity=CRITICAL, auto_fix=true]
+name: Store Mutation Without set/update
+category: state_management
+bad: $user.name = 'John'
+good: user.update(u => ({ ...u, name: 'John' }))
+reason: Direct mutations don't trigger reactivity
+fix_strategy: Use set() or update()
+
+@anti-pattern[id=sv-030, severity=MAJOR, auto_fix=true]
+name: Missing Key in {#each}
+category: component_patterns
+bad: {#each items as item}
+good: {#each items as item (item.id)}
+reason: Keys help Svelte identify changed items, improves performance
+fix_strategy: Add (item.id) or (item.uniqueField)
+
+@anti-pattern[id=sv-031, severity=MAJOR, auto_fix=false]
+name: Fetching in onMount Instead of load
+category: component_patterns
+bad: onMount(async () => { data = await fetch(...) })
+good: // +page.ts - export const load = async ({ fetch }) => {...}
+reason: load functions enable SSR, loading states, error handling
+fix_strategy: Move to load function
+
+@anti-pattern[id=sv-040, severity=MINOR, auto_fix=true]
+name: Unnecessary Reactivity
+category: performance
+bad: let greeting = $derived('Hello')
+good: const greeting = 'Hello'
+reason: $derived adds overhead for static values
+fix_strategy: Use const for non-reactive values
+
+@anti-pattern[id=sv-050, severity=MAJOR, auto_fix=true]
+name: Missing Alt Text
+category: accessibility
+bad: <img src="/avatar.jpg" />
+good: <img src="/avatar.jpg" alt="User avatar" />
+reason: Alt text required for screen readers and accessibility
+fix_strategy: Add alt attribute
+
+@anti-pattern[id=sv-051, severity=MINOR, auto_fix=true]
+name: Non-Semantic HTML
+category: accessibility
+bad: <div onclick={handleClick}>Click me</div>
+good: <button onclick={handleClick}>Click me</button>
+reason: Semantic HTML improves accessibility and SEO
+fix_strategy: Use proper semantic elements
+
+@anti-pattern[id=sv-060, severity=MAJOR, auto_fix=true]
+name: Hardcoded API URL
+category: configuration
+bad: fetch('http://localhost:3000/api/users')
+good: import { PUBLIC_API_URL } from '$env/static/public'; fetch(`${PUBLIC_API_URL}/users`)
+reason: Use env vars for configurability across environments
+fix_strategy: Use $env/static/public
+
+@anti-pattern[id=sv-061, severity=CRITICAL, auto_fix=false]
+name: Exposing Secrets in Client Code
+category: security
+bad: import { SECRET_API_KEY } from '$env/static/private' // in client component
+good: // Only use SECRET_ in .server.ts files
+reason: Private env vars MUST only be in server-side code
+fix_strategy: Move to .server.ts or use PUBLIC_ prefix
+
+@anti-pattern[id=sv-070, severity=MINOR, auto_fix=false]
+name: Missing Type for Props
+category: typescript
+bad: let { name, age } = $props()
+good: interface Props { name: string; age: number }; let { name, age }: Props = $props()
+reason: Type-safe props prevent bugs and improve DX
+fix_strategy: Add interface/type for props
+
+@summary
+total: 17
+critical: 5
+major: 7
+minor: 5
+auto_fixable: 11
+categories: svelte5_runes(3), sveltekit_data_flow(3), state_management(2), component_patterns(2), accessibility(2), configuration(2), others(3)

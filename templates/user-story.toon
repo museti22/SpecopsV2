@@ -1,0 +1,406 @@
+@specops/template
+version: 2.0.0
+id: user-story
+name: User Story Template
+category: documentation
+priority: HIGH
+
+@description
+Standard template for user stories following best practices - includes acceptance criteria, technical notes, and implementation tracking
+
+@usage
+Used by: dev-story workflow, manual story creation
+Output: work.toon or stories/{story-id}.toon
+Purpose: Capture user requirements in implementation-ready format
+
+@template
+---
+@user_story
+id: {story-id}
+title: {story-title}
+status: TODO | IN_PROGRESS | IN_REVIEW | DONE
+priority: CRITICAL | HIGH | MEDIUM | LOW
+created_date: {YYYY-MM-DD}
+assigned_to: {developer-name}
+
+@description
+As a {user-role}
+I want to {user-goal}
+So that {user-benefit}
+
+@context
+{Additional context about this story - why it's needed, what problem it solves, business value}
+
+@acceptance_criteria
+AC1: {testable criterion 1}
+  Given {precondition}
+  When {action}
+  Then {expected result}
+
+AC2: {testable criterion 2}
+  Given {precondition}
+  When {action}
+  Then {expected result}
+
+AC3: {testable criterion 3}
+  Given {precondition}
+  When {action}
+  Then {expected result}
+
+@technical_notes
+frontend:
+  - {frontend implementation note 1}
+  - {frontend implementation note 2}
+  - Pages affected: {list of pages}
+  - Components needed: {list of components}
+
+backend:
+  - {backend implementation note 1}
+  - {backend implementation note 2}
+  - Use cases: {list of use cases}
+  - Entities affected: {list of domain entities}
+
+database:
+  - {database change 1}
+  - {database change 2}
+  - Migrations needed: {yes/no}
+  - New tables/columns: {list}
+
+@dependencies
+blocks: [{story-id-1}, {story-id-2}]
+blocked_by: [{story-id-3}, {story-id-4}]
+related: [{story-id-5}, {story-id-6}]
+
+@expert_recommendations
+go_expert: {Go patterns and recommendations}
+svelte_expert: {Svelte patterns and recommendations}
+postgres_expert: {Database recommendations}
+arch_enforcer: {Architecture guidance}
+
+@implementation_checklist
+backend:
+  - [ ] Define domain entities
+  - [ ] Create repository interfaces
+  - [ ] Implement use cases
+  - [ ] Create handlers
+  - [ ] Write unit tests
+
+frontend:
+  - [ ] Create/update pages
+  - [ ] Create/update components
+  - [ ] Implement state management
+  - [ ] Add form validation
+  - [ ] Write component tests
+
+database:
+  - [ ] Create migrations
+  - [ ] Update GORM models
+  - [ ] Add indexes
+  - [ ] Test migrations (up/down)
+
+testing:
+  - [ ] Unit tests pass
+  - [ ] Integration tests pass
+  - [ ] Manual testing complete
+  - [ ] Acceptance criteria verified
+
+@quality_gate
+min_score: 85
+auto_fix_enabled: true
+strict_mode: true
+
+quality_results:
+  overall_score: {0-100}
+  go_score: {0-100}
+  svelte_score: {0-100}
+  postgres_score: {0-100}
+  arch_score: {0-100}
+  issues_found: {count}
+  auto_fixes_applied: {count}
+
+@code_review
+reviewer: {reviewer-name}
+review_date: {YYYY-MM-DD}
+status: NOT_STARTED | IN_REVIEW | CHANGES_REQUESTED | APPROVED
+comments: {review comments}
+
+@completion
+completed_date: {YYYY-MM-DD}
+actual_complexity: {LOW | MEDIUM | HIGH}
+lessons_learned: {what went well, what could improve}
+---
+
+@field_definitions
+story-id:
+  format: "ST-{number}"
+  example: "ST-001"
+  description: "Unique story identifier"
+
+story-title:
+  format: "Brief descriptive title"
+  example: "User registration with email verification"
+  description: "Clear, concise title describing the feature"
+
+user-role:
+  format: "User type or persona"
+  example: "registered user", "admin", "freelancer"
+  description: "Who is this story for?"
+
+user-goal:
+  format: "Action user wants to perform"
+  example: "register an account with email"
+  description: "What does the user want to do?"
+
+user-benefit:
+  format: "Value or outcome"
+  example: "I can access personalized features"
+  description: "Why does the user want this?"
+
+@acceptance_criteria_guidelines
+characteristics:
+  - Testable (can verify if met)
+  - Specific (no ambiguity)
+  - Valuable (delivers user value)
+  - Independent (can be tested standalone)
+
+format:
+  - Use Given-When-Then format
+  - Given: Preconditions, context, state
+  - When: Action or event
+  - Then: Expected outcome or result
+
+examples:
+  good: |
+    AC1: User can register with valid email
+      Given I am on the registration page
+      When I enter a valid email and password
+      Then I receive a verification email
+      And I see a success message
+
+  bad: |
+    AC1: Registration works
+    AC2: Email verification
+
+@technical_notes_guidelines
+frontend_notes:
+  - Which pages/routes affected?
+  - New components needed?
+  - State management approach?
+  - SSR or CSR?
+  - Form actions needed?
+
+backend_notes:
+  - Which layers affected? (domain, application, infrastructure, presentation)
+  - New use cases needed?
+  - Which entities affected?
+  - External integrations?
+  - Background jobs needed?
+
+database_notes:
+  - Schema changes?
+  - New migrations?
+  - Indexes needed?
+  - Data migration required?
+
+@implementation_tracking
+use_checklist: true
+update_as_you_go: true
+check_off_completed_items: true
+
+@quality_tracking
+quality_gate_required: true
+min_score: 85
+auto_fix_enabled: true
+block_merge_on_critical: true
+
+@example_story
+---
+@user_story
+id: ST-001
+title: User registration with email verification
+status: IN_PROGRESS
+priority: HIGH
+created_date: 2025-01-15
+assigned_to: dev-team
+
+@description
+As a new user
+I want to register an account with email verification
+So that I can securely access the platform
+
+@context
+First-time users need a way to create accounts. Email verification ensures valid email addresses and prevents spam. This is a foundational feature required before any authenticated features.
+
+@acceptance_criteria
+AC1: User can register with valid credentials
+  Given I am on the registration page
+  When I enter a valid email and password (>= 12 chars)
+  Then my account is created
+  And I receive a verification email
+  And I see a "Check your email" success message
+
+AC2: User cannot register with existing email
+  Given an account already exists for test@example.com
+  When I try to register with test@example.com
+  Then I see an error "Email already registered"
+  And no account is created
+
+AC3: User can verify email with valid token
+  Given I have received a verification email
+  When I click the verification link
+  Then my account is marked as verified
+  And I am redirected to the dashboard
+  And I see a welcome message
+
+AC4: Password must meet security requirements
+  Given I am on the registration page
+  When I enter a password < 12 characters
+  Then I see an error "Password must be at least 12 characters"
+  And registration is blocked
+
+@technical_notes
+frontend:
+  - Create /register route (+page.svelte, +page.server.ts)
+  - Form action for registration in +page.server.ts
+  - Client-side validation + server-side validation
+  - Use $state() for form errors
+  - Redirect to /email-sent on success
+  - Create /verify/[token] route for email verification
+
+backend:
+  - Domain: User entity, UserRepository interface
+  - Application: CreateUserUseCase, VerifyEmailUseCase
+  - Infrastructure: GormUserRepository, EmailService
+  - Presentation: UserHandler (POST /api/users, GET /api/verify/:token)
+  - Hash password with bcrypt (cost >= 12)
+  - Generate verification token (UUID)
+  - Send email in goroutine (async)
+
+database:
+  - Migration: Create users table (id, email, password_hash, email_verified, verification_token, created_at, updated_at)
+  - Add unique index on email
+  - Add index on verification_token
+  - Set NOT NULL on email, password_hash
+
+@dependencies
+blocks: [ST-002 (User login), ST-003 (Password reset)]
+blocked_by: []
+related: [ST-010 (Email service setup)]
+
+@expert_recommendations
+go_expert:
+  - Use repository pattern for UserRepository
+  - CreateUserUseCase should validate email uniqueness
+  - Hash password with bcrypt.GenerateFromPassword (cost 12)
+  - Send email in goroutine: go emailService.SendVerificationEmail(user)
+  - Return custom domain errors (ErrEmailAlreadyExists)
+
+svelte_expert:
+  - Use form actions in +page.server.ts for progressive enhancement
+  - Client-side validation with HTML5 + custom JS
+  - Server-side validation in form action
+  - Use $state() for form.errors
+  - throw redirect(303, '/email-sent') on success
+  - Add ARIA labels for accessibility
+
+postgres_expert:
+  - Use UUID for primary key (id UUID PRIMARY KEY DEFAULT gen_random_uuid())
+  - Add UNIQUE constraint on email
+  - Add index on verification_token (CREATE INDEX idx_users_verification_token ON users(verification_token))
+  - Set email VARCHAR(255) NOT NULL
+  - Include timestamps (created_at, updated_at)
+
+arch_enforcer:
+  - Define User entity in domain/user.go
+  - Define UserRepository interface in domain/user_repository.go
+  - CreateUserUseCase in application/usecases/create_user.go
+  - GormUserRepository in infrastructure/persistence/user_repository.go
+  - UserHandler in presentation/handlers/user_handler.go
+  - No gorm imports in domain layer
+
+@implementation_checklist
+backend:
+  - [x] Define User entity (domain/user.go)
+  - [x] Create UserRepository interface (domain/user_repository.go)
+  - [x] Implement CreateUserUseCase (application/usecases/create_user.go)
+  - [x] Implement GormUserRepository (infrastructure/persistence/user_repository.go)
+  - [x] Create UserHandler (presentation/handlers/user_handler.go)
+  - [x] Write unit tests for CreateUserUseCase
+  - [ ] Implement VerifyEmailUseCase
+  - [ ] Write unit tests for VerifyEmailUseCase
+
+frontend:
+  - [x] Create /register route (+page.svelte)
+  - [x] Create registration form action (+page.server.ts)
+  - [x] Add client-side validation
+  - [x] Add server-side validation
+  - [ ] Create /verify/[token] route
+  - [ ] Write component tests
+
+database:
+  - [x] Create migration 000001_create_users.up.sql
+  - [x] Create migration 000001_create_users.down.sql
+  - [x] Add unique index on email
+  - [x] Add index on verification_token
+  - [x] Test migrations (up/down)
+
+testing:
+  - [x] Unit tests for CreateUserUseCase pass
+  - [ ] Unit tests for VerifyEmailUseCase pass
+  - [ ] Component tests for /register pass
+  - [ ] Integration test: full registration flow
+  - [ ] Manual testing complete
+  - [ ] All acceptance criteria verified
+
+@quality_gate
+min_score: 85
+auto_fix_enabled: true
+strict_mode: true
+
+quality_results:
+  overall_score: 92
+  go_score: 95
+  svelte_score: 90
+  postgres_score: 88
+  arch_score: 95
+  issues_found: 3 (all MINOR)
+  auto_fixes_applied: 3
+
+@code_review
+reviewer: senior-dev
+review_date: 2025-01-16
+status: APPROVED
+comments: |
+  Excellent work! Clean Architecture compliance is perfect.
+  Good error handling throughout.
+  Tests are comprehensive.
+  Minor issues auto-fixed.
+
+@completion
+completed_date: 2025-01-16
+actual_complexity: MEDIUM
+lessons_learned: |
+  - Email service integration was smooth with async goroutine
+  - Client-side + server-side validation worked well
+  - Bcrypt hashing straightforward
+  - Clean Architecture made testing easy
+  - Next time: Consider rate limiting for registration endpoint
+---
+
+@validation_rules
+required_fields: [id, title, status, priority, description, acceptance_criteria]
+optional_fields: [technical_notes, dependencies, expert_recommendations, quality_gate, code_review, completion]
+
+status_transitions:
+  TODO → IN_PROGRESS: When developer starts working
+  IN_PROGRESS → IN_REVIEW: When implementation complete, quality gate passed
+  IN_REVIEW → DONE: When code review approved
+  IN_REVIEW → IN_PROGRESS: When changes requested
+
+@integration
+used_by_workflows: [dev-story, quality-gate, code-review]
+created_by: product-brief workflow, manual creation
+consumed_by: Implementation team, QA, stakeholders
+
+@version_history
+2.0.0: Initial TOON template version with expert recommendations and quality tracking

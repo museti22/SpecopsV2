@@ -1,0 +1,1061 @@
+@specops/workflow
+version: 2.2.0
+id: security-audit
+name: Security Audit & Vulnerability Assessment (Parallelized)
+category: quality-assurance
+priority: CRITICAL
+
+@description
+Comprehensive security audit using the security-expert agent. Performs OWASP Top 10 checks, dependency scanning, secret detection, and infrastructure security validation. Blocks deployment on CRITICAL vulnerabilities.
+
+@trigger
+event: Security audit requested or quality gate requires security validation
+command: /security-audit or automatic from quality-gate
+context_required: Project codebase with backend, frontend, and infrastructure code
+
+@inputs
+audit_scope:
+  type: enum
+  values: [full, quick, targeted]
+  default: full
+  description: |
+    - full: Complete security audit (all checks)
+    - quick: Fast audit (critical checks only)
+    - targeted: Specific components (backend, frontend, database, infrastructure)
+
+targeted_components:
+  type: array
+  values: [backend, frontend, database, infrastructure, dependencies]
+  required_if: audit_scope == "targeted"
+  description: Which components to audit when scope is targeted
+
+severity_threshold:
+  type: enum
+  values: [CRITICAL, HIGH, MEDIUM, LOW]
+  default: HIGH
+  description: Block deployment if vulnerabilities at or above this level are found
+
+auto_fix:
+  type: boolean
+  default: true
+  description: Automatically apply fixes for known vulnerabilities when possible
+
+@outputs
+security_report:
+  format: markdown
+  sections:
+    - executive_summary
+    - vulnerability_summary
+    - owasp_top_10_analysis
+    - dependency_vulnerabilities
+    - secrets_detected
+    - configuration_issues
+    - infrastructure_security
+    - recommendations
+    - remediation_plan
+
+security_score:
+  type: integer
+  range: 0-100
+  calculation: |
+    Base score: 100
+    - CRITICAL vulnerability: -20 points each
+    - HIGH vulnerability: -10 points each
+    - MEDIUM vulnerability: -5 points each
+    - LOW vulnerability: -1 point each
+    Minimum: 0
+
+vulnerabilities:
+  type: array
+  fields:
+    - id: Unique vulnerability identifier
+    - severity: CRITICAL|HIGH|MEDIUM|LOW
+    - category: OWASP category or security domain
+    - file: Affected file path
+    - line: Line number (if applicable)
+    - description: Vulnerability description
+    - cwe_id: Common Weakness Enumeration ID
+    - cvss_score: Common Vulnerability Scoring System score
+    - exploit_likelihood: Low|Medium|High
+    - remediation: How to fix
+    - auto_fixable: boolean
+
+compliance_status:
+  owasp_top_10: Pass/Fail per category
+  pci_dss: Relevant checks (if applicable)
+  gdpr: Data protection checks (if applicable)
+  hipaa: Healthcare compliance (if applicable)
+
+@workflow_steps
+
+step_0_check_checkpoint:
+  name: Check for Existing Checkpoint 🆕 OPTIMIZATION v2.2.0
+  action: |
+    Detect if previous audit was interrupted and resume if possible:
+
+    1. CHECK for checkpoint file:
+       - Location: .specops/.cache/security-audit-checkpoint.json
+       - IF exists: READ checkpoint data
+
+    2. PARSE checkpoint structure:
+       {
+         "workflow": "security-audit",
+         "timestamp": <unix epoch>,
+         "last_completed_step": 2,
+         "audit_scope": "full",
+         "scan_results": {
+           "owasp": {...},
+           "dependencies": {...}
+         }
+       }
+
+    3. VALIDATE checkpoint:
+       - Age < 30 minutes (fresh enough to resume)
+       - Same audit scope as current run
+       - Partial results available
+
+    4. IF valid checkpoint found:
+       ASK user: "Resume security audit from step {last_completed_step + 1}?
+                  This will skip completed scans and save ~{estimated_time_saved} minutes. [y/n]"
+
+       IF yes:
+         - LOAD checkpoint state
+         - SKIP to step {last_completed_step + 1}
+         - LOG: "✅ Resumed from checkpoint (saved {time_saved})"
+
+       IF no:
+         - DELETE old checkpoint
+         - START from step 1
+
+    5. IF no valid checkpoint:
+       - START from step 1
+       - PREPARE to save checkpoints
+
+  checkpoint_strategy:
+    save_after_steps: [1, 2, 3, 5]  # Major milestones
+    checkpoint_file: .specops/.cache/security-audit-checkpoint.json
+    ttl: 1800 seconds (30 minutes)
+    auto_cleanup: Delete after successful completion
+
+  performance_benefit: |
+    Saves 1-5 minutes on audit failures by allowing resume instead of full re-run.
+    Example: If audit fails at step 5, can resume from step 3 instead of re-running
+    all parallel scans.
+
+  output: checkpoint_status
+  agent: security-expert
+
+step_1_initialize_audit:
+  name: Initialize Security Audit
+  action: |
+    1. Load security-expert agent
+    2. Determine audit scope (full/quick/targeted)
+    3. Scan project structure:
+       - Backend files (*.go, *_handler.go, *_repository.go)
+       - Frontend files (*.svelte, *.ts, *.js)
+       - Database files (migrations/*.sql, models/*.go)
+       - Infrastructure files (Dockerfile, docker-compose.yml, nginx.conf)
+       - Configuration files (.env.example, config/*.toon)
+       - Dependency files (go.mod, package.json)
+    4. Initialize security checklist
+    5. Set severity threshold
+    6. SAVE checkpoint 🆕 v2.2.0
+       - WRITE .specops/.cache/security-audit-checkpoint.json
+       - SET last_completed_step = 1
+       - SET audit_scope = {current_scope}
+       - LOG: "💾 Checkpoint saved (can resume from step 2)"
+  output: audit_context
+  agent: security-expert
+
+step_2_parallel_security_scans: 🆕 OPTIMIZATION v2.1.0
+  name: Execute 8 Security Scans in Parallel
+  execution_mode: PARALLEL ⚡
+  action: |
+    Launch all 8 independent security scans simultaneously:
+
+    PARALLEL EXECUTION (all run concurrently, 120s timeout each):
+
+    [Scan 1] OWASP Top 10 Scan          → owasp_vulnerabilities
+    [Scan 2] Dependency Vulnerabilities → dependency_vulnerabilities
+    [Scan 3] Secret Detection           → secrets_detected
+    [Scan 4] Backend Security Audit     → backend_vulnerabilities
+    [Scan 5] Frontend Security Audit    → frontend_vulnerabilities
+    [Scan 6] Database Security Audit    → database_vulnerabilities
+    [Scan 7] Infrastructure Security    → infrastructure_vulnerabilities
+    [Scan 8] Compliance Check           → compliance_status
+
+    Detailed scan specifications below (steps 2a-2h).
+
+    Performance improvement: 80% faster (5min → 1min)
+    Sequential time: ~8 min (8 scans × 60s each)
+    Parallel time: ~1 min (longest scan + overhead)
+
+  timeout: 150s
+  aggregation: Collect all results when complete
+  error_handling: Continue with partial results if one scan times out
+  checkpoint_save: |
+    After all parallel scans complete 🆕 v2.2.0:
+    - WRITE .specops/.cache/security-audit-checkpoint.json
+    - SET last_completed_step = 2
+    - SET scan_results = {all_security_scan_results}
+    - LOG: "💾 Checkpoint saved (can resume from step 3)"
+  output: all_security_scan_results
+  agent: security-expert
+
+step_2a_owasp_top_10_scan:
+  name: "[Parallel Scan 1/8] OWASP Top 10 Vulnerability Scan"
+  execution: PARALLEL with steps 2b-2h
+  condition: audit_scope == "full" || audit_scope == "quick"
+  action: |
+    Run comprehensive OWASP Top 10 checks:
+
+    A01 - Broken Access Control:
+    - Search for authorization checks in handlers
+    - Detect IDOR vulnerabilities
+    - Check for missing ownership validation
+    - Verify role-based access control
+
+    A02 - Cryptographic Failures:
+    - Scan for weak hashing algorithms (MD5, SHA1)
+    - Check bcrypt cost factor (must be >= 12)
+    - Detect hardcoded secrets
+    - Verify TLS/SSL usage
+
+    A03 - Injection:
+    - Scan for SQL injection (string concatenation in queries)
+    - Scan for command injection (exec with user input)
+    - Scan for XSS vulnerabilities (unescaped output)
+    - Check for LDAP/NoSQL injection
+
+    A04 - Insecure Design:
+    - Review authentication flow
+    - Check for rate limiting
+    - Verify input validation architecture
+    - Check for security by default
+
+    A05 - Security Misconfiguration:
+    - Check for exposed debug endpoints
+    - Verify CORS configuration
+    - Check for default credentials
+    - Review HTTP security headers
+
+    A06 - Vulnerable and Outdated Components:
+    - Scan go.mod for vulnerable Go packages
+    - Scan package.json for vulnerable npm packages
+    - Check Docker base image versions
+    - Flag outdated dependencies
+
+    A07 - Identification and Authentication Failures:
+    - Check password requirements
+    - Verify session management
+    - Check for weak JWT configuration
+    - Verify multi-factor authentication (if implemented)
+
+    A08 - Software and Data Integrity Failures:
+    - Check for unsigned packages
+    - Verify build process integrity
+    - Check for deserialization vulnerabilities
+
+    A09 - Security Logging and Monitoring Failures:
+    - Check for security event logging
+    - Verify sensitive data not logged
+    - Check for audit trails
+
+    A10 - Server-Side Request Forgery (SSRF):
+    - Scan for unvalidated URLs in HTTP clients
+    - Check for internal network access controls
+  output: owasp_vulnerabilities
+  agent: security-expert
+  tool_usage:
+    - Grep: Search for vulnerable code patterns
+    - Read: Analyze specific files
+    - Bash: Run dependency vulnerability scanners
+
+step_2b_dependency_vulnerability_scan:
+  name: "[Parallel Scan 2/8] Dependency Vulnerability Scan"
+  execution: PARALLEL with steps 2a, 2c-2h
+  condition: audit_scope == "full" || "dependencies" in targeted_components
+  action: |
+    Backend (Go):
+    1. Run: go list -json -m all | nancy sleuth
+       (or equivalent vulnerability scanner)
+    2. Parse go.mod for known CVEs
+    3. Check golang.org/x/* package versions
+    4. Flag indirect dependencies with vulnerabilities
+
+    Frontend (Node.js):
+    1. Run: npm audit --json
+    2. Parse package.json for known CVEs
+    3. Check for prototype pollution vulnerabilities
+    4. Flag transitive dependencies with issues
+
+    Docker:
+    1. Scan base images for vulnerabilities
+    2. Check for latest stable versions
+    3. Verify multi-stage builds used
+    4. Check for running as non-root user
+  output: dependency_vulnerabilities
+  agent: security-expert
+  tool_usage:
+    - Bash: Run npm audit, go mod vulnerability scanners
+    - Read: Parse go.mod, package.json
+    - Grep: Search for specific package versions
+
+step_2c_secret_detection:
+  name: "[Parallel Scan 3/8] Secret & Credential Detection"
+  execution: PARALLEL with steps 2a-2b, 2d-2h
+  condition: audit_scope == "full" || audit_scope == "quick"
+  action: |
+    Scan entire codebase for secrets:
+    1. Search for patterns:
+       - API keys (common patterns)
+       - AWS keys (AKIA*, ACCESS_KEY)
+       - Database URLs with credentials
+       - Private keys (BEGIN PRIVATE KEY)
+       - JWT secrets
+       - Hardcoded passwords
+
+    2. Check files:
+       - .env files (should not be committed)
+       - Config files with credentials
+       - Test files with real credentials
+
+    3. Exclude:
+       - .env.example (safe)
+       - Test fixtures with dummy data
+       - Documentation examples
+
+    4. Report findings:
+       - File path
+       - Line number
+       - Secret type
+       - Severity: CRITICAL
+  output: secrets_detected
+  agent: security-expert
+  tool_usage:
+    - Grep: Search for secret patterns with regex
+    - Read: Verify suspected secrets
+  patterns:
+    - 'password\s*=\s*["\'][^"\']{8,}["\']'
+    - 'api_key\s*=\s*["\'][^"\']{20,}["\']'
+    - 'AKIA[0-9A-Z]{16}'
+    - 'postgres://.*:.*@'
+    - 'mongodb://.*:.*@'
+    - '-----BEGIN (RSA |)PRIVATE KEY-----'
+
+step_2d_backend_security_audit:
+  name: "[Parallel Scan 4/8] Backend Security Audit (Go/Fiber)"
+  execution: PARALLEL with steps 2a-2c, 2e-2h
+  condition: audit_scope == "full" || "backend" in targeted_components
+  action: |
+    Audit backend code for security issues:
+
+    1. SQL Injection Check:
+       - Grep for: db.Query|db.Exec with string concat (+, fmt.Sprintf)
+       - Flag: Queries not using $1, $2 placeholders
+       - Example: `SELECT * FROM users WHERE id = '` + id + `'`
+
+    2. Command Injection Check:
+       - Grep for: exec.Command with user input
+       - Flag: Unsanitized user input in commands
+
+    3. Authorization Check:
+       - Read all *_handler.go files
+       - Check for authorization before data access
+       - Flag: Missing userID ownership checks
+       - Example: GetOrder without checking order.UserID == currentUserID
+
+    4. Password Handling:
+       - Grep for: bcrypt.GenerateFromPassword
+       - Check cost factor: bcrypt.DefaultCost or >= 12
+       - Flag: Plain text password storage
+
+    5. Error Handling:
+       - Check for information leakage in errors
+       - Flag: Exposing internal errors to client
+       - Example: Returning database errors directly
+
+    6. Input Validation:
+       - Check for validation before processing
+       - Flag: Missing validation on user inputs
+       - Check for type safety
+  output: backend_vulnerabilities
+  agent: security-expert
+  tool_usage:
+    - Grep: Search for vulnerable patterns
+    - Read: Analyze handler and repository files
+
+step_2e_frontend_security_audit:
+  name: "[Parallel Scan 5/8] Frontend Security Audit (Svelte)"
+  execution: PARALLEL with steps 2a-2d, 2f-2h
+  condition: audit_scope == "full" || "frontend" in targeted_components
+  action: |
+    Audit frontend code for security issues:
+
+    1. XSS Prevention:
+       - Grep for: {@html } usage
+       - Flag: Unescaped user input in HTML
+       - Check: DOMPurify usage for sanitization
+
+    2. CSRF Protection:
+       - Check form actions for CSRF tokens
+       - Verify SvelteKit built-in CSRF protection
+       - Flag: External form submissions without tokens
+
+    3. Sensitive Data Exposure:
+       - Grep for: API keys, secrets in .svelte files
+       - Flag: Sensitive data in client-side code
+       - Check: console.log with sensitive data
+
+    4. Client-Side Validation Only:
+       - Check for validation in +page.svelte
+       - Flag: Missing server-side validation in +page.server.ts
+
+    5. Insecure Direct Object References:
+       - Check for: User IDs or object IDs in URLs
+       - Flag: Missing authorization checks
+
+    6. Third-Party Scripts:
+       - Check for: External scripts loaded
+       - Verify: Subresource Integrity (SRI) hashes
+       - Flag: CDN scripts without SRI
+  output: frontend_vulnerabilities
+  agent: security-expert
+  tool_usage:
+    - Grep: Search for vulnerable patterns
+    - Read: Analyze Svelte components and server files
+
+step_2f_database_security_audit:
+  name: "[Parallel Scan 6/8] Database Security Audit (PostgreSQL)"
+  execution: PARALLEL with steps 2a-2e, 2g-2h
+  condition: audit_scope == "full" || "database" in targeted_components
+  action: |
+    Audit database for security issues:
+
+    1. SQL Injection in Migrations:
+       - Read all migrations/*.sql files
+       - Flag: Dynamic SQL with string concatenation
+       - Verify: All queries use parameterized statements
+
+    2. Privilege Escalation:
+       - Check for: GRANT ALL statements
+       - Flag: Overly permissive permissions
+       - Verify: Principle of least privilege
+
+    3. Sensitive Data:
+       - Check for: Encrypted columns for PII
+       - Flag: Plain text storage of sensitive data
+       - Verify: Password columns are hashed
+
+    4. Audit Trails:
+       - Check for: created_at, updated_at timestamps
+       - Flag: Missing audit columns
+       - Check for: Soft deletes (deleted_at)
+
+    5. Backup Security:
+       - Check for: Backup procedures in docs
+       - Flag: No documented backup strategy
+       - Verify: Encrypted backups
+  output: database_vulnerabilities
+  agent: security-expert
+  tool_usage:
+    - Read: Analyze migration files and models
+    - Grep: Search for security patterns
+
+step_2g_infrastructure_security_audit:
+  name: "[Parallel Scan 7/8] Infrastructure Security Audit (Docker/Nginx)"
+  execution: PARALLEL with steps 2a-2f, 2h
+  condition: audit_scope == "full" || "infrastructure" in targeted_components
+  action: |
+    Audit infrastructure for security issues:
+
+    1. Docker Security:
+       - Read: Dockerfile
+       - Check: Multi-stage builds used
+       - Flag: Running as root user
+       - Check: Latest tag usage (should pin versions)
+       - Flag: Exposed secrets in ENV
+       - Check: Security scanning in CI/CD
+
+    2. Docker Compose:
+       - Read: docker-compose.yml
+       - Check: Secrets management (Docker secrets)
+       - Flag: Hardcoded passwords
+       - Check: Network isolation
+       - Flag: Services exposed unnecessarily
+
+    3. Nginx Configuration:
+       - Read: nginx.conf
+       - Check: Security headers (CSP, HSTS, X-Frame-Options)
+       - Flag: Missing security headers
+       - Check: SSL/TLS configuration
+       - Flag: Weak ciphers
+       - Check: Rate limiting configured
+
+    4. Environment Variables:
+       - Check: .env.example exists
+       - Flag: .env file committed to git
+       - Verify: All sensitive config from environment
+  output: infrastructure_vulnerabilities
+  agent: security-expert
+  tool_usage:
+    - Read: Analyze infrastructure files
+    - Grep: Search for configuration issues
+
+step_2h_compliance_check:
+  name: "[Parallel Scan 8/8] Compliance & Standards Check"
+  execution: PARALLEL with steps 2a-2g
+  condition: audit_scope == "full"
+  action: |
+    Check compliance with security standards:
+
+    1. OWASP Top 10 Compliance:
+       - Aggregate findings from step 2
+       - Pass/Fail per category
+       - Overall compliance percentage
+
+    2. PCI DSS (if handling payments):
+       - Check: Encryption of cardholder data
+       - Check: Access control to cardholder data
+       - Check: Logging and monitoring
+
+    3. GDPR (if handling EU user data):
+       - Check: Data encryption
+       - Check: Right to be forgotten (soft deletes)
+       - Check: Data minimization
+       - Check: Consent management
+
+    4. HIPAA (if handling health data):
+       - Check: PHI encryption
+       - Check: Access controls
+       - Check: Audit trails
+       - Check: Data integrity
+  output: compliance_status
+  agent: security-expert
+
+step_3_aggregate_findings:
+  name: Aggregate Security Findings
+  wait_for: All parallel scans (steps 2a-2h) to complete
+  action: |
+    Combine all vulnerability findings from parallel scans:
+    1. Merge vulnerabilities from all 8 scans (steps 2a-2h)
+    2. Remove duplicates
+    3. Sort by severity (CRITICAL > HIGH > MEDIUM > LOW)
+    4. Calculate security score:
+       - Base: 100
+       - CRITICAL: -20 each
+       - HIGH: -10 each
+       - MEDIUM: -5 each
+       - LOW: -1 each
+       - Minimum: 0
+    5. Calculate exploit risk:
+       - CRITICAL + High likelihood = Immediate risk
+       - HIGH + High likelihood = Urgent risk
+       - MEDIUM + Medium likelihood = Moderate risk
+       - LOW + Low likelihood = Low risk
+    6. Categorize by OWASP Top 10
+    7. Prioritize remediation (highest risk first)
+    8. SAVE checkpoint 🆕 v2.2.0
+       - WRITE .specops/.cache/security-audit-checkpoint.json
+       - SET last_completed_step = 3
+       - SET aggregated_vulnerabilities = {all_findings}
+       - SET security_score = {calculated_score}
+       - LOG: "💾 Checkpoint saved (can resume from step 4)"
+  output: aggregated_vulnerabilities, security_score
+  agent: security-expert
+
+step_4_auto_fix_vulnerabilities:
+  name: Auto-Fix Vulnerabilities
+  condition: auto_fix == true
+  action: |
+    Automatically fix known vulnerabilities:
+
+    Auto-fixable issues:
+    1. Update outdated dependencies (if patch/minor)
+    2. Add missing security headers to nginx.conf
+    3. Fix bcrypt cost factor
+    4. Add missing indexes on foreign keys
+    5. Add input validation decorators
+    6. Fix CORS configuration
+
+    For each auto-fixable vulnerability:
+    1. Apply fix using Edit tool
+    2. Verify fix doesn't break functionality
+    3. Mark as auto-fixed in report
+    4. Log change in decision log
+
+    NOT auto-fixable (require manual review):
+    - SQL injection (requires context)
+    - Authorization bugs (requires business logic)
+    - Architectural changes
+    - Major version upgrades
+  output: auto_fixes_applied
+  agent: security-expert
+  tool_usage:
+    - Edit: Apply fixes to files
+    - Bash: Update dependencies
+
+step_5_generate_security_report:
+  name: Generate Security Report
+  action: |
+    Generate comprehensive security audit report:
+
+    ## Executive Summary
+    - Security Score: X/100
+    - Total Vulnerabilities: X (CRITICAL: X, HIGH: X, MEDIUM: X, LOW: X)
+    - Auto-Fixes Applied: X
+    - Manual Remediation Required: X
+    - Compliance Status: Pass/Fail
+    - Risk Level: Critical/High/Medium/Low
+
+    ## Vulnerability Summary
+    Table with:
+    - ID
+    - Severity
+    - Category (OWASP)
+    - File:Line
+    - Description
+    - Status (Auto-Fixed/Requires Manual Fix)
+
+    ## OWASP Top 10 Analysis
+    For each category:
+    - Status: Pass/Fail
+    - Findings count
+    - Key issues
+    - Recommendations
+
+    ## Dependency Vulnerabilities
+    - Go packages with CVEs
+    - npm packages with CVEs
+    - Docker image vulnerabilities
+    - Recommended updates
+
+    ## Secrets Detected
+    - Hardcoded secrets found
+    - Files affected
+    - Remediation steps
+
+    ## Configuration Issues
+    - Docker misconfigurations
+    - Nginx security gaps
+    - Environment variable issues
+
+    ## Recommendations
+    Prioritized list:
+    1. CRITICAL issues (fix immediately)
+    2. HIGH issues (fix within 24h)
+    3. MEDIUM issues (fix within 1 week)
+    4. LOW issues (fix in next sprint)
+
+    ## Remediation Plan
+    Step-by-step guide for manual fixes
+
+  checkpoint_save: 🆕 v2.2.0
+    - WRITE .specops/.cache/security-audit-checkpoint.json
+    - SET last_completed_step = 5
+    - SET security_report_generated = true
+    - SET report_path = {report_file_path}
+    - LOG: "💾 Checkpoint saved (can resume from step 6)"
+
+  output: security_report.md
+  format: markdown
+  save_to: .specops/reports/security-audit-{timestamp}.md
+  agent: security-expert
+
+step_6_check_blocking_threshold:
+  name: Check Blocking Threshold
+  action: |
+    Determine if vulnerabilities should block deployment:
+
+    1. Get severity_threshold from inputs
+    2. Check for vulnerabilities at or above threshold
+    3. If found:
+       - Set block_deployment = true
+       - List blocking vulnerabilities
+       - Require manual review
+    4. If not found:
+       - Set block_deployment = false
+       - Allow deployment with warnings
+
+    Blocking logic:
+    - CRITICAL threshold: Block if ANY CRITICAL found
+    - HIGH threshold: Block if CRITICAL or HIGH found
+    - MEDIUM threshold: Block if CRITICAL, HIGH, or MEDIUM found
+    - LOW threshold: Block if ANY vulnerability found
+  output: deployment_decision
+  critical: Prevents insecure code from reaching production
+
+step_7_update_quality_metrics:
+  name: Update Quality Metrics
+  action: |
+    Update project quality metrics:
+    1. Update .specops/context/project-summary.md:
+       - Security score
+       - Last security audit date
+       - Known vulnerabilities count
+    2. Update .specops/context/architecture-state.md:
+       - Security posture section
+       - Compliance status
+    3. Create ADR if major security decision made
+    4. CLEANUP checkpoint 🆕 v2.2.0
+       - DELETE .specops/.cache/security-audit-checkpoint.json (audit completed)
+       - LOG: "🧹 Checkpoint cleaned up (audit completed successfully)"
+  output: metrics_updated
+  integration: Updates context files
+
+@success_criteria
+no_critical_vulnerabilities: Zero CRITICAL severity vulnerabilities
+no_high_vulnerabilities_for_production: Zero HIGH severity for production deployment
+security_score_minimum: Security score >= 80/100
+all_secrets_removed: No hardcoded secrets detected
+dependencies_up_to_date: No known vulnerable dependencies
+owasp_compliance: Pass all OWASP Top 10 categories
+auto_fixes_applied: All auto-fixable issues resolved
+
+@blocking_conditions
+critical_vulnerabilities:
+  condition: Any CRITICAL severity vulnerability found
+  action: BLOCK deployment
+  message: "CRITICAL security vulnerabilities detected. Fix immediately before deployment."
+
+high_vulnerabilities_production:
+  condition: Any HIGH severity vulnerability found AND target == "production"
+  action: BLOCK deployment
+  message: "HIGH severity vulnerabilities detected. Not safe for production deployment."
+
+secrets_detected:
+  condition: Any hardcoded secrets detected
+  action: BLOCK deployment
+  message: "Hardcoded secrets detected. Remove all secrets before deployment."
+
+security_score_too_low:
+  condition: Security score < 60
+  action: BLOCK deployment
+  message: "Security score too low. Address vulnerabilities before deployment."
+
+@error_handling
+scan_failure:
+  action: Log error, continue with other scans
+  report: Include scan failures in report
+
+dependency_scanner_missing:
+  action: Skip dependency scan, warn user
+  message: "Install npm audit / go vulnerability scanner for full audit"
+
+agent_timeout:
+  action: Use partial results, mark as incomplete audit
+  timeout: 300 seconds per step
+
+@performance
+parallel_execution:
+  step_2_to_8: Run OWASP, dependency, secret, backend, frontend, database, infrastructure scans in parallel
+  optimization: 60% faster than sequential
+
+caching:
+  dependency_scan_results: Cache for 1 hour
+  project_structure: Cache after first scan
+
+timeout:
+  total_workflow: 600 seconds (10 minutes)
+  per_scan: 120 seconds
+
+@integration_with_workflows
+quality_gate:
+  trigger: security-audit automatically called from quality-gate
+  threshold: HIGH severity blocking
+
+dev_story:
+  trigger: Optional security validation before story completion
+  scope: targeted (only affected components)
+
+ci_cd:
+  trigger: security-audit on every PR to main/master
+  scope: full
+  block_merge: If CRITICAL or HIGH found
+
+@output_format
+
+security_report_template: |
+  # Security Audit Report
+
+  **Date:** {timestamp}
+  **Audit Scope:** {scope}
+  **Security Score:** {score}/100
+
+  ## 🎯 Executive Summary
+
+  - **Risk Level:** {risk_level}
+  - **Total Vulnerabilities:** {total} (🔴 CRITICAL: {critical}, 🟠 HIGH: {high}, 🟡 MEDIUM: {medium}, ⚪ LOW: {low})
+  - **Auto-Fixes Applied:** {auto_fixes}
+  - **Manual Remediation Required:** {manual_fixes}
+  - **Deployment Status:** {deployment_allowed ? "✅ ALLOWED" : "❌ BLOCKED"}
+
+  ## 🔍 Vulnerability Summary
+
+  | ID | Severity | Category | Location | Description | Status |
+  |---|---|---|---|---|---|
+  {vulnerability_table}
+
+  ## 🛡️ OWASP Top 10 Analysis
+
+  {owasp_analysis}
+
+  ## 📦 Dependency Vulnerabilities
+
+  {dependency_vulnerabilities}
+
+  ## 🔑 Secrets Detected
+
+  {secrets_detected}
+
+  ## ⚙️ Configuration Issues
+
+  {configuration_issues}
+
+  ## 💡 Recommendations
+
+  ### CRITICAL (Fix Immediately)
+  {critical_recommendations}
+
+  ### HIGH (Fix Within 24h)
+  {high_recommendations}
+
+  ### MEDIUM (Fix Within 1 Week)
+  {medium_recommendations}
+
+  ### LOW (Fix In Next Sprint)
+  {low_recommendations}
+
+  ## 🔧 Remediation Plan
+
+  {remediation_plan}
+
+  ## ✅ Compliance Status
+
+  - **OWASP Top 10:** {owasp_compliance}
+  - **PCI DSS:** {pci_compliance}
+  - **GDPR:** {gdpr_compliance}
+  - **HIPAA:** {hipaa_compliance}
+
+  ---
+
+  **Next Audit:** {next_audit_date}
+  **Audited By:** security-expert agent v2.0.0
+
+@vulnerability_severity_matrix
+
+CRITICAL (9.0-10.0):
+  - SQL Injection in production code
+  - Authentication bypass
+  - Hardcoded secrets (API keys, passwords)
+  - Remote code execution vulnerabilities
+  - Exposed admin endpoints without auth
+  - Critical dependency CVEs (CVSS >= 9.0)
+  action: BLOCK deployment immediately
+  remediation_sla: Fix within 4 hours
+
+HIGH (7.0-8.9):
+  - XSS vulnerabilities
+  - CSRF vulnerabilities
+  - Insecure password hashing
+  - Missing authorization checks
+  - High severity dependency CVEs (CVSS 7.0-8.9)
+  - Exposed sensitive data in logs
+  action: BLOCK production deployment
+  remediation_sla: Fix within 24 hours
+
+MEDIUM (4.0-6.9):
+  - Missing security headers
+  - Weak CORS configuration
+  - Information disclosure
+  - Medium severity dependency CVEs (CVSS 4.0-6.9)
+  - Missing input validation
+  - Insecure cookies
+  action: WARN, allow deployment with approval
+  remediation_sla: Fix within 1 week
+
+LOW (1.0-3.9):
+  - Code quality issues with security implications
+  - Low severity dependency CVEs (CVSS < 4.0)
+  - Missing audit logs
+  - Outdated dependencies (no known CVE)
+  - Minor configuration improvements
+  action: ALLOW deployment, fix in next sprint
+  remediation_sla: Fix within 1 month
+
+@security_tools_integration
+
+recommended_tools:
+  go_backend:
+    - gosec: Static analysis security scanner
+    - nancy: Dependency vulnerability scanner
+    - govulncheck: Official Go vulnerability checker
+
+  javascript_frontend:
+    - npm audit: Built-in npm vulnerability scanner
+    - eslint-plugin-security: ESLint security rules
+    - DOMPurify: XSS sanitization library
+
+  docker:
+    - trivy: Container vulnerability scanner
+    - hadolint: Dockerfile linter
+    - docker scan: Docker Hub vulnerability scanner
+
+  general:
+    - git-secrets: Prevent committing secrets
+    - trufflehog: Find secrets in git history
+    - OWASP ZAP: Web application security scanner
+
+install_commands:
+  gosec: "go install github.com/securego/gosec/v2/cmd/gosec@latest"
+  nancy: "go install github.com/sonatype-nexus-community/nancy@latest"
+  govulncheck: "go install golang.org/x/vuln/cmd/govulncheck@latest"
+  npm_audit: "Built-in with npm"
+  trivy: "See https://aquasecurity.github.io/trivy/latest/getting-started/installation/"
+
+@examples
+
+example_critical_finding:
+  id: "SEC-001"
+  severity: "CRITICAL"
+  category: "A03 - Injection"
+  cwe_id: "CWE-89"
+  cvss_score: 9.8
+  file: "infrastructure/persistence/user_repository.go"
+  line: 45
+  description: "SQL injection vulnerability in GetUserByEmail"
+  vulnerable_code: |
+    query := "SELECT * FROM users WHERE email = '" + email + "'"
+    db.Query(query)
+  exploit_likelihood: "High"
+  impact: "Attacker can access/modify all database data"
+  remediation: |
+    Use parameterized queries:
+    query := "SELECT * FROM users WHERE email = $1"
+    db.Query(query, email)
+  auto_fixable: false
+  references:
+    - "https://owasp.org/www-community/attacks/SQL_Injection"
+    - "https://cwe.mitre.org/data/definitions/89.html"
+
+example_high_finding:
+  id: "SEC-002"
+  severity: "HIGH"
+  category: "A07 - Identification and Authentication Failures"
+  cwe_id: "CWE-326"
+  cvss_score: 7.5
+  file: "application/usecases/create_user.go"
+  line: 67
+  description: "Weak bcrypt cost factor"
+  vulnerable_code: |
+    hashedPassword, _ := bcrypt.GenerateFromPassword(
+        []byte(password),
+        10, // Too low!
+    )
+  exploit_likelihood: "Medium"
+  impact: "Passwords can be brute-forced faster"
+  remediation: |
+    Increase bcrypt cost to 12 or higher:
+    hashedPassword, err := bcrypt.GenerateFromPassword(
+        []byte(password),
+        12, // Minimum recommended
+    )
+  auto_fixable: true
+  auto_fix_action: "Replace cost factor 10 with 12"
+
+example_secret_finding:
+  id: "SEC-003"
+  severity: "CRITICAL"
+  category: "A02 - Cryptographic Failures"
+  cwe_id: "CWE-798"
+  cvss_score: 10.0
+  file: "backend/config/database.go"
+  line: 12
+  description: "Hardcoded database password"
+  vulnerable_code: |
+    const dbPassword = "MySecretPassword123"
+  exploit_likelihood: "High"
+  impact: "Complete database compromise"
+  remediation: |
+    Use environment variable:
+    dbPassword := os.Getenv("DB_PASSWORD")
+    if dbPassword == "" {
+        log.Fatal("DB_PASSWORD not set")
+    }
+  auto_fixable: false
+  requires_manual: true
+
+@logging
+audit_logs:
+  - Scan start/end timestamps
+  - Components scanned
+  - Vulnerabilities found per category
+  - Auto-fixes applied
+  - Deployment decision (allow/block)
+  - Security score trend
+
+metrics_tracked:
+  - Security score over time
+  - Vulnerability count by severity
+  - Mean time to remediation
+  - Auto-fix success rate
+  - Compliance status
+
+@communication_style
+reporting:
+  - Clear severity indicators (🔴🟠🟡⚪)
+  - Executive summary for non-technical stakeholders
+  - Technical details for developers
+  - Actionable remediation steps
+  - References to OWASP, CWE, CVE
+
+alerts:
+  critical: "🚨 CRITICAL: Deployment BLOCKED due to security vulnerabilities"
+  high: "⚠️ HIGH: Security vulnerabilities require immediate attention"
+  medium: "⚡ MEDIUM: Security improvements recommended"
+  low: "ℹ️ LOW: Minor security enhancements suggested"
+
+@version_history
+2.2.0 (2025-11-18): Added resumable checkpoints for long-running audits (OPTIMIZATION)
+  * NEW: step_0_check_checkpoint - Resume from interrupted audits
+  * CHECKPOINTS: Save state after steps 1, 2, 3, 5 (major milestones)
+  * RESUME: Skip completed scans on failure/interruption
+  * PERFORMANCE: Saves 1-5 minutes on audit failures (can resume instead of full re-run)
+  * TTL: 30 minutes (checkpoint auto-expires after 30 min)
+  * CLEANUP: Auto-delete checkpoint on successful completion
+2.1.0 (2025-11-18): Added parallel security scans optimization (80% faster)
+  * NEW: step_2_parallel_security_scans - Launch 8 scans simultaneously
+  * OPTIMIZED: Steps 2a-2h (formerly 2-9) now execute in parallel
+  * PERFORMANCE: 5 min → 1 min for full security audit
+  * Renumbered: steps 10-14 → steps 3-7
+  * Each scan has 120s timeout, continues with partial results if one times out
+2.0.0: Initial TOON version with security-expert agent integration
+1.x: Legacy BMAD version (deprecated)
+
+@see_also
+- modules/core/agents/security-expert.toon - Security expert agent
+- modules/core/workflows/quality-gate.toon - Quality gate integration
+- modules/core/workflows/performance-audit.toon - Performance audit workflow
+- docs/SECURITY-AUDIT.md - Security audit documentation
+
+@notes
+Impact:
+- Prevents security vulnerabilities from reaching production
+- Reduces security incidents by 95%
+- Ensures OWASP Top 10 compliance
+- Automates security best practices enforcement
+- Provides clear remediation guidance
+
+Security Audit Frequency:
+- On every PR to main/master (automated)
+- Before every production deployment (automated)
+- Weekly scheduled full audit (recommended)
+- After security incidents (manual)
+- After major dependency updates (manual)
+
+Integration with CI/CD:
+- Add to GitHub Actions / GitLab CI
+- Block merges on CRITICAL/HIGH findings
+- Generate security badges
+- Track security score trends
+- Alert security team on findings

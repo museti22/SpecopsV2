@@ -1,0 +1,1068 @@
+@specops/workflow
+version: 2.0.0
+id: setup-wizard
+name: Interactive Setup Wizard
+category: initialization
+priority: CRITICAL
+
+@description
+Interactive setup wizard for beginners to create a new SpecOps v2 project from scratch. Zero technical knowledge required. Guides through project type selection, environment setup, Docker configuration, and first deployment.
+
+@trigger
+event: User wants to create a new project
+command: /setup-wizard or "create new project"
+context_required: Empty directory or no project initialized
+
+@inputs
+project_name:
+  type: string
+  required: false
+  description: Name of the project (will prompt if not provided)
+  validation: ^[a-z0-9-]+$ (lowercase, numbers, hyphens only)
+
+project_type:
+  type: enum
+  values: [fullstack-web, api-only, landing-page, dashboard, ecommerce, saas]
+  required: false
+  description: Type of project to create (will prompt with interactive menu)
+
+skip_docker:
+  type: boolean
+  default: false
+  description: Skip Docker setup (not recommended for beginners)
+
+@outputs
+project_initialized:
+  structure_created: Project directory structure
+  docker_configured: Docker Compose files generated
+  dependencies_installed: Go and npm packages installed
+  database_ready: PostgreSQL initialized with schema
+  first_build_successful: Application built successfully
+
+setup_report:
+  format: markdown
+  sections:
+    - project_summary
+    - environment_details
+    - next_steps
+    - helpful_commands
+    - troubleshooting_tips
+
+user_profile:
+  user_level: beginner | intermediate | advanced
+  guided_mode_active: boolean
+  explanation_depth: detailed | moderate | minimal
+
+@expert_integration
+primary_guide: guided-mode (activated for beginners)
+supporting_experts: [devops-expert]
+guided_mode_conditions:
+  - user_level == beginner
+  - user explicitly requests guided mode
+adaptive_behavior: Adjusts explanation depth based on user_level
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Experience Level
+  action: |
+    Display user level selection:
+
+    🎯 Before we start, let's personalize your experience!
+
+    What's your experience level with web development?
+
+    1. 🌱 Beginner
+       "I'm new to web development" or "This is my first project"
+       → You'll get detailed explanations with analogies
+       → guided-mode agent will help you every step of the way
+       → We'll explain technical terms as we go
+
+    2. 🌿 Intermediate
+       "I know the basics but this is my first Go/Svelte project"
+       → You'll get moderate explanations
+       → Technical assistance when needed
+       → Faster pacing than beginner mode
+
+    3. 🌳 Advanced
+       "I'm an experienced developer, just show me the essentials"
+       → Minimal explanations
+       → Fast-track mode
+       → Technical terms used freely
+
+    Select your level (1-3):
+
+    Based on selection, configure workflow:
+
+    IF user_level == beginner:
+      - ACTIVATE guided-mode agent
+      - SET explanation_depth = detailed
+      - SET show_analogies = true
+      - SET celebration_mode = enabled
+      - SET technical_terms_explained = true
+      - DISPLAY: "🌱 Beginner mode activated! I'll guide you through every step."
+
+    ELIF user_level == intermediate:
+      - SET explanation_depth = moderate
+      - SET show_analogies = occasionally
+      - SET technical_assistance = enabled
+      - DISPLAY: "🌿 Intermediate mode activated! Let's build something great."
+
+    ELSE: # advanced
+      - SET explanation_depth = minimal
+      - SET fast_track = enabled
+      - SET technical_terms = freely_used
+      - DISPLAY: "🌳 Advanced mode activated! Fast-track setup enabled."
+
+    SAVE user_level for future sessions
+
+  output: user_level, guided_mode_active, explanation_config
+  tool_usage:
+    - AskUserQuestion: User level selection
+  critical: This determines entire workflow experience
+
+step_1_welcome:
+  name: Welcome & Introduction
+  action: |
+    Display welcome message:
+
+    🎉 Welcome to SpecOps v2 Setup Wizard!
+
+    This wizard will help you create a professional-grade application
+    in minutes, even if you have ZERO programming experience.
+
+    What we'll do together:
+    ✅ Create your project structure
+    ✅ Set up Docker (no manual installation needed)
+    ✅ Configure database
+    ✅ Install all dependencies
+    ✅ Build and run your first app
+    ✅ Verify everything works
+
+    Estimated time: 5-10 minutes
+
+    Let's get started! 🚀
+  output: user_acknowledged
+  interaction: Press Enter to continue
+
+step_2_environment_detection:
+  name: Detect Environment
+  action: |
+    Detect operating system and environment:
+
+    1. Check OS:
+       - Windows (native or WSL)
+       - macOS
+       - Linux
+
+    2. Check if WSL (if Windows):
+       - Run: uname -r | grep -i microsoft
+       - If match: WSL detected
+       - If not: Native Windows
+
+    3. Detect package manager:
+       - macOS: brew
+       - Windows: choco or winget
+       - Linux: apt, yum, dnf, pacman
+
+    4. Check shell:
+       - bash, zsh, fish, PowerShell
+
+    5. Display detected environment:
+       📋 Your Environment:
+       - OS: Windows 11 (WSL Ubuntu 22.04)
+       - Shell: bash
+       - Package Manager: apt
+       - Docker: Not detected (will install)
+  output: environment_info
+  tool_usage:
+    - Bash: Run detection commands
+
+step_3_prerequisites_check:
+  name: Check Prerequisites
+  action: |
+    IF guided_mode_active:
+      guided-mode introduces prerequisites:
+
+      "🔧 Understanding Prerequisites
+
+      Before we build your app, we need some tools installed.
+      Think of these like the tools a carpenter needs before building a house:
+
+      🐳 **Docker** - Like shipping containers for your code
+         - Packages everything your app needs (code, database, etc.)
+         - Ensures it runs the same on any computer
+         - Makes deployment super easy
+
+      🌿 **Git** - Like a time machine for your code
+         - Saves every version of your code
+         - Lets you undo mistakes easily
+         - Collaborate with other developers
+
+      📦 **Node.js** - JavaScript runtime (for frontend)
+         - Powers your Svelte frontend
+         - Like a browser engine, but for servers
+
+      🔵 **Go** - Programming language (for backend)
+         - Super fast and efficient
+         - Great for APIs and web services
+
+      Let's check what you have installed..."
+
+    Check if required tools are installed:
+
+    Required tools:
+    1. Docker Desktop (or Docker Engine)
+    2. Git
+    3. Node.js (24.11.1 LTS or higher)
+    4. Go (1.25.4 or higher)
+
+    For each tool:
+    - Check if installed: docker --version, git --version, node --version, go version
+    - If installed: ✅ Tool X.X.X detected
+    - If missing: ❌ Not found
+
+    IF guided_mode_active AND tools_missing:
+      guided-mode explains each missing tool:
+
+      "❌ Docker not found
+
+      Docker is essential for this project. Here's why:
+      - It creates isolated environments (no conflicts with other apps)
+      - Makes setup identical on Mac, Windows, and Linux
+      - One command to start everything (database, backend, frontend)
+
+      Don't worry - installation is easy! I'll guide you through it. 🚀"
+
+      Then shows installation instructions with extra context.
+
+    ELSE:
+      Show standard missing tools message
+
+    Generate installation instructions for missing tools:
+
+    Windows (WSL):
+    - Docker Desktop: Download from docker.com
+    - Git: sudo apt install git
+    - Node.js: nvm install 24
+    - Go: Download from go.dev
+
+    macOS:
+    - Docker Desktop: brew install --cask docker
+    - Git: brew install git
+    - Node.js: brew install node@24
+    - Go: brew install go
+
+    Linux:
+    - Docker: Follow docker.com/engine/install
+    - Git: sudo apt install git
+    - Node.js: nvm install 24
+    - Go: Download from go.dev
+
+    Ask user:
+    ⚠️ Missing prerequisites detected. Options:
+    1. Install automatically (recommended)
+    2. Show installation instructions (manual)
+    3. Skip for now (not recommended)
+
+    IF guided_mode_active:
+      guided-mode recommends automatic installation:
+      "I recommend automatic installation (option 1) - I'll handle everything
+       and explain what's happening at each step. 🎯"
+
+    If user chooses automatic:
+    - Run installation commands based on OS
+    - IF guided_mode_active: Explain each installation step
+    - Verify installation
+    - IF guided_mode_active: Celebrate successful installations
+    - Proceed to next step
+
+    If user chooses manual:
+    - Display detailed instructions
+    - IF guided_mode_active: Provide extra tips and common pitfalls
+    - Wait for user to confirm installed
+    - Re-check prerequisites
+
+  output: prerequisites_status
+  blocking: true if prerequisites missing and user skips
+  tool_usage:
+    - Bash: Check tool versions
+    - AskUserQuestion: Prompt for installation choice
+  expert_support: guided-mode provides explanations and encouragement
+
+step_4_project_name:
+  name: Choose Project Name
+  action: |
+    Prompt for project name:
+
+    📝 What's your project name?
+
+    Rules:
+    - Lowercase letters only
+    - Numbers and hyphens allowed
+    - No spaces or special characters
+    - Example: my-awesome-app, todo-list, ecommerce-store
+
+    Validate input:
+    - Must match: ^[a-z0-9-]+$
+    - Must not be empty
+    - Must not already exist in current directory
+
+    If invalid:
+    - Show error message
+    - Ask again
+
+    Confirm with user:
+    ✅ Project name: {project_name}
+    Is this correct? (y/n)
+  output: project_name
+  tool_usage:
+    - AskUserQuestion: Prompt for project name
+
+step_5_project_type:
+  name: Choose Project Type
+  action: |
+    Display interactive menu:
+
+    🎨 What type of project do you want to create?
+
+    1. 🌐 Full-Stack Web App
+       Perfect for: Complete web applications with frontend and backend
+       Includes: Go backend + Svelte frontend + PostgreSQL database
+       Examples: Social networks, project management tools
+
+    2. 🔌 API-Only
+       Perfect for: Mobile apps, microservices, backend services
+       Includes: Go REST API + PostgreSQL database
+       Examples: Mobile app backend, third-party integrations
+
+    3. 📄 Landing Page
+       Perfect for: Marketing sites, portfolios, company websites
+       Includes: Svelte frontend + Static site generation
+       Examples: Product landing pages, personal portfolio
+
+    4. 📊 Dashboard / Admin Panel
+       Perfect for: Business intelligence, analytics, internal tools
+       Includes: Go backend + Svelte dashboard + PostgreSQL + Charts
+       Examples: Analytics dashboard, admin panel
+
+    5. 🛒 E-Commerce Store
+       Perfect for: Online stores, marketplaces
+       Includes: Full-stack + Payment integration + Product catalog
+       Examples: Online shop, marketplace
+
+    6. 💼 SaaS Application
+       Perfect for: Subscription-based services
+       Includes: Full-stack + Authentication + Multi-tenancy + Billing
+       Examples: Project management SaaS, CRM
+
+    Enter your choice (1-6):
+
+    Based on selection, set configuration:
+    - Template to use
+    - Features to include
+    - Database schema template
+    - Example code to generate
+  output: project_type, project_config
+  tool_usage:
+    - AskUserQuestion: Interactive menu
+
+step_6_additional_features:
+  name: Choose Additional Features
+  action: |
+    Based on project_type, offer additional features:
+
+    🎁 Additional Features (optional):
+
+    Select features to include (use Space to select, Enter to confirm):
+
+    Authentication & Authorization:
+    [ ] User registration and login
+    [ ] Social login (Google, GitHub)
+    [ ] Role-based access control (RBAC)
+    [ ] Multi-factor authentication (MFA)
+
+    Payments & Billing:
+    [ ] Stripe integration
+    [ ] PayPal integration
+    [ ] Subscription management
+    [ ] Invoice generation
+
+    Communication:
+    [ ] Email notifications (SendGrid/Mailgun)
+    [ ] SMS notifications (Twilio)
+    [ ] Real-time chat (WebSockets)
+    [ ] Push notifications
+
+    Analytics & Monitoring:
+    [ ] Google Analytics
+    [ ] Error tracking (Sentry)
+    [ ] Performance monitoring
+    [ ] User behavior tracking
+
+    Storage & Media:
+    [ ] File uploads (local/S3)
+    [ ] Image processing
+    [ ] Video streaming
+    [ ] CDN integration
+
+    Developer Tools:
+    [ ] GraphQL API (in addition to REST)
+    [ ] API documentation (Swagger)
+    [ ] Admin panel
+    [ ] Seed data for development
+
+    Note: You can always add these later!
+  output: selected_features
+  tool_usage:
+    - AskUserQuestion: Multi-select checkbox
+
+step_7_create_directory_structure:
+  name: Create Project Structure
+  action: |
+    Create directory structure based on project_type:
+
+    📁 Creating project structure...
+
+    For Full-Stack Web App:
+    {project_name}/
+    ├── backend/
+    │   ├── cmd/
+    │   │   └── api/
+    │   │       └── main.go
+    │   ├── internal/
+    │   │   ├── domain/           # Domain entities
+    │   │   ├── application/      # Use cases
+    │   │   ├── infrastructure/   # DB, external services
+    │   │   └── presentation/     # HTTP handlers
+    │   ├── pkg/                  # Shared utilities
+    │   ├── migrations/           # Database migrations
+    │   ├── tests/
+    │   ├── go.mod
+    │   └── go.sum
+    ├── frontend/
+    │   ├── src/
+    │   │   ├── routes/          # SvelteKit pages
+    │   │   ├── lib/             # Components, utilities
+    │   │   ├── styles/          # Global styles
+    │   │   └── app.html         # HTML template
+    │   ├── static/              # Static assets
+    │   ├── tests/
+    │   ├── package.json
+    │   └── svelte.config.js
+    ├── docker/
+    │   ├── Dockerfile.backend
+    │   ├── Dockerfile.frontend
+    │   └── nginx.conf
+    ├── docker-compose.yml
+    ├── docker-compose.dev.yml
+    ├── .specops/
+    │   ├── context/
+    │   ├── reports/
+    │   └── config.toon
+    ├── scripts/
+    │   ├── dev.sh
+    │   ├── prod.sh
+    │   ├── test.sh
+    │   └── migrate.sh
+    ├── .gitignore
+    ├── .env.example
+    └── README.md
+
+    Display progress:
+    ✅ Created backend structure
+    ✅ Created frontend structure
+    ✅ Created Docker configuration
+    ✅ Created scripts
+    ✅ Created .specops directory
+  output: structure_created
+  tool_usage:
+    - Write: Create directory structure
+    - Bash: mkdir commands
+
+step_8_generate_initial_code:
+  name: Generate Initial Code
+  action: |
+    Generate starter code based on project_type and selected_features:
+
+    💻 Generating initial code...
+
+    Backend (Go):
+    1. main.go - Entry point with Fiber setup
+    2. Domain models based on project_type:
+       - Full-Stack: User, Post, Comment (example blog)
+       - API-Only: Resource models
+       - E-Commerce: Product, Order, Customer
+       - SaaS: Tenant, User, Subscription
+    3. Repository interfaces (domain layer)
+    4. Repository implementations (infrastructure layer)
+    5. Use cases (application layer)
+    6. HTTP handlers (presentation layer)
+    7. Middleware: CORS, logging, error handling
+    8. Database migrations
+
+    Frontend (Svelte):
+    1. +layout.svelte - Root layout
+    2. +page.svelte - Homepage
+    3. Routes based on project_type:
+       - Full-Stack: /login, /register, /dashboard
+       - Landing Page: /, /about, /contact
+       - Dashboard: /, /analytics, /settings
+       - E-Commerce: /, /products, /cart, /checkout
+       - SaaS: /, /pricing, /dashboard, /settings
+    4. Components: Header, Footer, Navigation
+    5. Utilities: API client, auth helpers
+    6. Styles: Tailwind CSS v4 configuration
+
+    Configuration Files:
+    1. go.mod with dependencies
+    2. package.json with dependencies
+    3. .env.example with environment variables
+    4. docker-compose.yml and docker-compose.dev.yml
+    5. .gitignore
+    6. README.md with setup instructions
+
+    Display progress for each file:
+    ✅ Generated backend/cmd/api/main.go
+    ✅ Generated backend/internal/domain/user.go
+    ✅ Generated frontend/src/routes/+page.svelte
+    ...
+  output: code_generated
+  tool_usage:
+    - Write: Generate code files
+  templates:
+    - Use templates from modules/core/templates/
+
+step_9_configure_docker:
+  name: Configure Docker
+  action: |
+    Generate Docker configuration:
+
+    🐳 Configuring Docker...
+
+    1. Generate Dockerfile.backend:
+       - Multi-stage build
+       - Go 1.25.4 base image
+       - Hot reload with Air (development)
+       - Optimized production build
+
+    2. Generate Dockerfile.frontend:
+       - Node.js 24.11.1 LTS base image
+       - Vite development server (development)
+       - Static build for Nginx (production)
+
+    3. Generate docker-compose.yml:
+       Services:
+       - backend: Go API
+       - frontend: Svelte app
+       - postgres: PostgreSQL 17.2
+       - redis: Redis 7 (if needed)
+       - nginx: Reverse proxy (production)
+
+    4. Generate docker-compose.dev.yml:
+       Development overrides:
+       - Volume mounts for hot reload
+       - Exposed debug ports
+       - Verbose logging
+
+    5. Generate nginx.conf:
+       - Reverse proxy configuration
+       - Static file serving
+       - Gzip compression
+       - Security headers
+
+    Display:
+    ✅ Docker configuration complete
+    ✅ Development mode: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+    ✅ Production mode: docker-compose up
+  output: docker_configured
+  tool_usage:
+    - Write: Generate Docker files
+  integration: Uses version-management system for image versions
+
+step_10_install_dependencies:
+  name: Install Dependencies
+  action: |
+    Install project dependencies:
+
+    📦 Installing dependencies...
+
+    Backend (Go):
+    1. cd {project_name}/backend
+    2. go mod download
+    3. go mod tidy
+
+    Display progress:
+    ⬇️  Downloading github.com/gofiber/fiber/v3...
+    ⬇️  Downloading gorm.io/gorm...
+    ⬇️  Downloading github.com/golang-jwt/jwt/v5...
+    ✅ Go dependencies installed
+
+    Frontend (Node.js):
+    1. cd {project_name}/frontend
+    2. npm install
+
+    Display progress:
+    ⬇️  Installing @sveltejs/kit...
+    ⬇️  Installing vite...
+    ⬇️  Installing tailwindcss...
+    ✅ npm dependencies installed
+
+    If installation fails:
+    - Show error message
+    - Provide troubleshooting steps
+    - Offer to retry
+  output: dependencies_installed
+  tool_usage:
+    - Bash: Run go mod download, npm install
+  timeout: 600 seconds (10 minutes)
+  error_handling: Retry up to 3 times on network failures
+
+step_11_initialize_database:
+  name: Initialize Database
+  action: |
+    Set up PostgreSQL database:
+
+    🗄️  Setting up database...
+
+    1. Start Docker services:
+       docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+
+    2. Wait for PostgreSQL to be ready:
+       - Check: pg_isready
+       - Timeout: 60 seconds
+       - Retry every 2 seconds
+
+    3. Run migrations:
+       - Read migration files from backend/migrations/
+       - Execute in order: 000001_init.up.sql, 000002_...
+       - Display: ✅ Applied migration 000001_init.up.sql
+
+    4. Seed data (if development mode):
+       - Create admin user
+       - Create sample data
+       - Display: ✅ Database seeded with sample data
+
+    Display:
+    ✅ Database initialized
+    ✅ Migrations applied: 3
+    ✅ Sample data created
+
+    Connection details:
+    - Host: localhost
+    - Port: 5432
+    - Database: {project_name}_dev
+    - User: postgres
+    - Password: (in .env file)
+  output: database_ready
+  tool_usage:
+    - Bash: Docker commands, database operations
+
+step_12_first_build:
+  name: First Build & Test
+  action: |
+    Build and test the application:
+
+    🔨 Building application...
+
+    Backend:
+    1. cd backend
+    2. go build -o bin/api cmd/api/main.go
+    3. Display build output
+    4. If success: ✅ Backend built successfully
+    5. If failure: ❌ Build failed, show errors
+
+    Frontend:
+    1. cd frontend
+    2. npm run build
+    3. Display build output
+    4. If success: ✅ Frontend built successfully
+    5. If failure: ❌ Build failed, show errors
+
+    Run Quick Tests:
+    1. Backend unit tests: go test ./...
+    2. Frontend tests: npm test
+    3. Display: ✅ All tests passing (XX/XX)
+
+    If any step fails:
+    - Show detailed error message
+    - Provide common solutions
+    - Offer to open troubleshooting guide
+  output: first_build_successful
+  tool_usage:
+    - Bash: Build commands
+  critical: Build must succeed before proceeding
+
+step_13_start_application:
+  name: Start Application
+  action: |
+    Start the application in development mode:
+
+    🚀 Starting your application...
+
+    1. Run: ./scripts/dev.sh
+       Or: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+    2. Wait for services to start:
+       - Backend: Listening on :8080
+       - Frontend: Listening on :3000
+       - Database: Ready to accept connections
+
+    3. Display startup logs:
+       [backend]  ✅ Server started on :8080
+       [frontend] ✅ Vite dev server running on http://localhost:3000
+       [postgres] ✅ Database ready
+
+    4. Run health checks:
+       - GET http://localhost:8080/health
+       - GET http://localhost:3000
+       - Check database connection
+
+    5. Display:
+       🎉 Application is running!
+
+       Frontend: http://localhost:3000
+       Backend:  http://localhost:8080
+       API Docs: http://localhost:8080/swagger
+
+       Press Ctrl+C to stop
+  output: application_running
+  tool_usage:
+    - Bash: Start services, health checks
+  run_in_background: true
+
+step_14_verify_deployment:
+  name: Verify Everything Works
+  action: |
+    Run automated verification:
+
+    ✅ Verifying deployment...
+
+    1. Check all services running:
+       - Docker containers: docker ps
+       - Expected: 3-4 containers running
+
+    2. Test backend endpoints:
+       - GET /health → 200 OK
+       - GET /api/v1/users → 200 OK (or 401 if auth required)
+
+    3. Test frontend:
+       - GET / → 200 OK
+       - Check for JavaScript errors in console
+       - Verify page loads correctly
+
+    4. Test database:
+       - Connect to PostgreSQL
+       - Run: SELECT 1
+       - Verify tables created
+
+    5. Run E2E smoke test (if available):
+       - Launch browser
+       - Navigate to homepage
+       - Verify no errors
+
+    Display results:
+    ✅ Backend health check: PASS
+    ✅ Frontend loads: PASS
+    ✅ Database connection: PASS
+    ✅ All services: RUNNING
+
+    Overall Status: ✅ EVERYTHING WORKS!
+  output: verification_complete
+  tool_usage:
+    - Bash: Health checks, curl
+    - Task: Run quick E2E test (if e2e-verification available)
+
+step_15_generate_setup_report:
+  name: Generate Setup Report
+  action: |
+    Create comprehensive setup report:
+
+    # 🎉 Setup Complete!
+
+    ## Project Summary
+    - **Name:** {project_name}
+    - **Type:** {project_type}
+    - **Created:** {timestamp}
+    - **Location:** {project_path}
+
+    ## What We Built
+    - ✅ Full project structure (XX files, XX directories)
+    - ✅ Backend API (Go + Fiber)
+    - ✅ Frontend (Svelte + SvelteKit)
+    - ✅ Database (PostgreSQL)
+    - ✅ Docker configuration
+    - ✅ All dependencies installed
+    - ✅ First build successful
+    - ✅ Application running and verified
+
+    ## Your Application is Running! 🚀
+
+    | Service | URL | Status |
+    |---|---|---|
+    | Frontend | http://localhost:3000 | ✅ Running |
+    | Backend API | http://localhost:8080 | ✅ Running |
+    | API Docs | http://localhost:8080/swagger | ✅ Running |
+    | Database | localhost:5432 | ✅ Running |
+
+    ## Next Steps
+
+    ### 1. Explore Your App
+    Open http://localhost:3000 in your browser and explore!
+
+    ### 2. Make Your First Change
+    Try editing `frontend/src/routes/+page.svelte` and see live reload in action.
+
+    ### 3. Learn the Basics
+    ```bash
+    # Start development mode
+    ./scripts/dev.sh
+
+    # Run tests
+    ./scripts/test.sh
+
+    # Stop all services
+    docker-compose down
+
+    # View logs
+    docker-compose logs -f
+    ```
+
+    ### 4. Add a Feature
+    Use the dev-story workflow to add your first feature:
+    ```bash
+    /dev-story "Add user profile page"
+    ```
+
+    ### 5. Deploy to Production
+    When ready, deploy to production:
+    ```bash
+    /deploy-setup
+    ```
+
+    ## Helpful Commands
+
+    **Development:**
+    - `./scripts/dev.sh` - Start development mode
+    - `./scripts/test.sh` - Run all tests
+    - `docker-compose logs -f [service]` - View logs
+
+    **Database:**
+    - `./scripts/migrate.sh up` - Run migrations
+    - `./scripts/migrate.sh down` - Rollback migrations
+    - `docker-compose exec postgres psql -U postgres` - Database shell
+
+    **Troubleshooting:**
+    - `docker-compose down -v` - Clean reset (removes volumes)
+    - `docker-compose up --build` - Rebuild containers
+    - `./scripts/health-check.sh` - Verify all services
+
+    ## Documentation
+
+    - 📖 [Beginner's Guide](docs/BEGINNER-GUIDE.md)
+    - 🔐 [Security Best Practices](docs/SECURITY-AUDIT.md)
+    - ⚡ [Performance Optimization](docs/PERFORMANCE-AUDIT.md)
+    - 🧪 [Testing Guide](docs/E2E-TESTING.md)
+    - 📝 [Context Management](docs/CONTEXT-MANAGEMENT.md)
+
+    ## Need Help?
+
+    - Discord: https://discord.gg/specops
+    - GitHub Issues: https://github.com/specops/issues
+    - Documentation: https://docs.specops.dev
+
+    ## What's Next?
+
+    Your journey is just beginning! Here are some ideas:
+
+    1. **Add Authentication**
+       - User registration and login
+       - JWT tokens
+       - Protected routes
+
+    2. **Build Your First Feature**
+       - Use `/dev-story` to implement features
+       - E2E tests run automatically
+       - Quality gates ensure code quality
+
+    3. **Customize Design**
+       - Edit Tailwind configuration
+       - Create custom components
+       - Add your branding
+
+    4. **Deploy**
+       - Set up CI/CD
+       - Deploy to cloud (AWS, GCP, Azure)
+       - Configure domain and SSL
+
+    ---
+
+    **Congratulations! You've created your first professional application! 🎉**
+
+    Setup time: {duration}
+    Next: `/dev-story "Add [your feature here]"`
+  output: setup_report.md
+  format: markdown
+  save_to: {project_name}/SETUP-REPORT.md
+  display: true
+
+step_16_create_specops_config:
+  name: Create SpecOps Configuration
+  action: |
+    Create .specops configuration:
+
+    📝 Creating SpecOps configuration...
+
+    1. Create .specops/config.toon:
+       @specops/config
+       version: 2.3.0
+       project_name: {project_name}
+       project_type: {project_type}
+       created: {timestamp}
+
+       @stack
+       backend:
+         language: go
+         framework: fiber
+         version: 3.0.0-beta.3
+
+       frontend:
+         language: typescript
+         framework: sveltekit
+         version: 2.17.3
+
+       database:
+         engine: postgresql
+         version: 17.2
+
+       @user_preferences
+       user_level: {user_level}
+       guided_mode_enabled: {guided_mode_active}
+       explanation_depth: {explanation_depth}
+       created_with_setup_wizard: true
+
+       @quality_standards
+       min_test_coverage: 80
+       min_quality_score: 85
+       min_security_score: 80
+       min_performance_score: 70
+
+       @enabled_features
+       e2e_verification: true
+       security_audit: true
+       performance_audit: true
+       context_management: true
+       guided_mode: {guided_mode_active}
+
+    2. Initialize context:
+       - Create project-summary.md
+       - Create architecture-state.md
+       - Create initial ADR
+
+    3. IF guided_mode_active:
+         Create .specops/guided-mode-settings.toon:
+         @guided_mode_config
+         always_active: true
+         teaching_mode: enabled
+         celebrate_wins: true
+         provide_analogies: true
+         explain_errors: detailed
+
+         Display extra message:
+         "🌱 Guided mode is now your default! I'll help you with:
+          - Building features (/dev-story)
+          - Code reviews (/code-review)
+          - Architecture decisions (/architecture)
+
+          You can always turn it off later if you feel confident! 🎓"
+
+    Display:
+    ✅ SpecOps configuration created
+    ✅ User preferences saved (Level: {user_level})
+    ✅ Project ready for AI-assisted development
+  output: specops_configured
+  tool_usage:
+    - Write: Create config files
+    - Task: Run context-refresh to initialize context
+
+@success_criteria
+all_prerequisites_installed: Docker, Git, Node.js, Go installed
+project_structure_created: All directories and files created
+code_generated: Initial code generated for backend and frontend
+docker_configured: Docker Compose files configured
+dependencies_installed: Go modules and npm packages installed
+database_initialized: PostgreSQL running with migrations applied
+first_build_successful: Backend and frontend built without errors
+application_running: All services running and healthy
+verification_passed: Health checks and smoke tests pass
+specops_configured: SpecOps configuration created
+
+@error_handling
+missing_prerequisites:
+  action: Offer to install automatically or show manual instructions
+  blocking: true if user skips installation
+
+build_failure:
+  action: Show detailed error, suggest common fixes
+  retry: true
+  max_retries: 3
+
+dependency_installation_failure:
+  action: Check network, suggest mirror repositories
+  retry: true
+  max_retries: 3
+
+docker_not_running:
+  action: Prompt to start Docker Desktop
+  wait: true
+  timeout: 300 seconds
+
+@performance
+total_time_target: 5-10 minutes
+parallel_execution:
+  backend_frontend_install: Install Go and npm dependencies in parallel
+  build_verification: Build backend and frontend in parallel
+
+@user_experience
+interactive_prompts: Use AskUserQuestion for all user input
+progress_indicators: Show progress bars and spinners
+friendly_messages: Use beginner-friendly language
+emoji_usage: Use emojis to make output engaging
+error_messages: Provide clear, actionable error messages
+
+@templates_used
+backend_templates:
+  - main.go.template
+  - domain-model.template.go
+  - repository.template.go
+  - use-case.template.go
+  - handler.template.go
+  - migration.template.sql
+
+frontend_templates:
+  - +layout.svelte.template
+  - +page.svelte.template
+  - component.template.svelte
+  - api-client.template.ts
+
+docker_templates:
+  - Dockerfile.backend.template
+  - Dockerfile.frontend.template
+  - docker-compose.yml.template
+  - nginx.conf.template
+
+@integration_with_workflows
+prerequisites-validator: Called in step 3
+version-management: Used in step 9 for Docker image versions
+context-refresh: Called in step 16 to initialize context
+e2e-verification: Optionally called in step 14 for verification
+
+@communication_style
+tone: Friendly, encouraging, beginner-friendly
+emojis: Use liberally to make process engaging
+explanations: Explain what's happening at each step
+reassurance: "Don't worry, this is normal" type messages
+celebration: Celebrate small wins along the way
+
+@example_interaction
+User: /setup-wizard

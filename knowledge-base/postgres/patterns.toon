@@ -1,0 +1,182 @@
+@toon/knowledge-base
+version: 1.0
+database: postgresql
+category: patterns
+expert: postgres-expert
+orm: gorm
+last_updated: 2025-11-18
+
+# PostgreSQL Recommended Patterns
+
+@pattern[id=pg-pattern-001, category=schema_design]
+name: UUID Primary Keys
+use_case: Distributed systems, avoid ID enumeration attacks
+when: Microservices, public APIs, need globally unique IDs
+code: |
+  CREATE TABLE users (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      email VARCHAR(255) NOT NULL UNIQUE,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+  )
+gorm: type User struct { ID uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"` }
+benefits: No ID collision, secure, no enumeration, portable
+
+@pattern[id=pg-pattern-002, category=schema_design]
+name: Soft Delete Pattern
+use_case: Audit trail, undo functionality, data recovery
+when: Need to "delete" but preserve data, compliance requirements
+code: |
+  CREATE TABLE users (
+      id UUID PRIMARY KEY,
+      deleted_at TIMESTAMP NULL,
+      ...
+  );
+  CREATE INDEX idx_users_deleted_at ON users(deleted_at) WHERE deleted_at IS NULL;
+  -- Query: SELECT * FROM users WHERE deleted_at IS NULL
+gorm: type User struct { gorm.Model; ... } // includes DeletedAt; db.Unscoped() for hard deletes
+benefits: Data recovery, audit trail, reversible deletes
+
+@pattern[id=pg-pattern-003, category=schema_design]
+name: Timestamps Pattern
+use_case: Audit trail, debugging, data lineage
+when: Always (every table should have timestamps)
+code: |
+  CREATE TABLE orders (
+      id UUID PRIMARY KEY,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+  )
+gorm: type Order struct { gorm.Model; ... } // includes CreatedAt, UpdatedAt, DeletedAt
+benefits: Know when records created/modified, debugging, analytics
+
+@pattern[id=pg-pattern-010, category=indexing]
+name: Composite Index for Multiple Columns
+use_case: Queries filtering on multiple columns
+when: WHERE clauses with multiple conditions, ORDER BY multiple columns
+code: |
+  CREATE INDEX idx_orders_user_status ON orders(user_id, status);
+  -- Optimizes: SELECT * FROM orders WHERE user_id = ? AND status = ?
+  -- Also optimizes: WHERE user_id = ? (leftmost prefix)
+gorm: type Order struct { UserID uuid.UUID; Status string `gorm:"index:idx_user_status"` }
+benefits: Faster multi-column queries, covers leftmost prefix queries
+
+@pattern[id=pg-pattern-011, category=indexing]
+name: Partial Index for Filtered Queries
+use_case: Index only subset of rows
+when: Queries always filter on same condition (e.g., active users)
+code: |
+  CREATE INDEX idx_active_users ON users(email) WHERE deleted_at IS NULL;
+  -- Smaller index, faster queries for active users only
+benefits: Smaller index size, faster queries, reduced disk usage
+
+@pattern[id=pg-pattern-012, category=indexing]
+name: GIN Index for JSONB
+use_case: Querying JSONB columns
+when: Storing JSON data, flexible schema
+code: |
+  CREATE TABLE events (
+      id UUID PRIMARY KEY,
+      data JSONB NOT NULL
+  );
+  CREATE INDEX idx_events_data ON events USING GIN(data);
+  -- Optimizes: SELECT * FROM events WHERE data @> '{"status": "active"}'
+gorm: type Event struct { Data datatypes.JSON `gorm:"type:jsonb;index:,type:gin"` }
+benefits: Fast JSONB queries, flexible schema, containment operators
+
+@pattern[id=pg-pattern-020, category=queries]
+name: Eager Loading with Preload
+use_case: Avoid N+1 queries
+when: Loading related records, displaying lists with associations
+code: |
+  -- Instead of N+1 queries
+  db.Preload("Orders").Find(&users)
+  -- Generates: SELECT * FROM users; SELECT * FROM orders WHERE user_id IN (...)
+benefits: 1+1 queries instead of N+1, massive performance improvement
+gorm: db.Preload("Orders").Preload("Orders.Items").Find(&users)
+
+@pattern[id=pg-pattern-021, category=queries]
+name: Pagination with Cursor
+use_case: Efficient pagination for large datasets
+when: Large tables, infinite scroll, consistent ordering
+code: |
+  -- Cursor-based (efficient)
+  SELECT * FROM users WHERE id > ? ORDER BY id LIMIT 100
+
+  -- Instead of offset-based (slow for large offsets)
+  SELECT * FROM users ORDER BY id LIMIT 100 OFFSET 10000
+gorm: db.Where("id > ?", lastSeenID).Order("id").Limit(100).Find(&users)
+benefits: Constant time complexity, works for large datasets
+
+@pattern[id=pg-pattern-030, category=transactions]
+name: Transaction with Rollback on Error
+use_case: Atomic operations, data consistency
+when: Multiple related database operations
+code: |
+  db.Transaction(func(tx *gorm.DB) error {
+      if err := tx.Create(&user).Error; err != nil {
+          return err // automatic rollback
+      }
+      if err := tx.Create(&profile).Error; err != nil {
+          return err // automatic rollback
+      }
+      return nil // commits if no error
+  })
+benefits: Automatic rollback on error, all-or-nothing semantics
+
+@pattern[id=pg-pattern-040, category=performance]
+name: Connection Pooling Configuration
+use_case: Optimal database connections
+when: Production deployment, high concurrency
+code: |
+  sqlDB, _ := db.DB()
+  sqlDB.SetMaxOpenConns(25)     // max connections
+  sqlDB.SetMaxIdleConns(5)      // idle connections
+  sqlDB.SetConnMaxLifetime(5 * time.Minute)
+benefits: Reuse connections, prevent connection exhaustion, optimal performance
+
+@pattern[id=pg-pattern-050, category=schema_design]
+name: Enum Types for Fixed Values
+use_case: Columns with limited set of values
+when: Status fields, categories, types
+code: |
+  CREATE TYPE order_status AS ENUM ('pending', 'processing', 'completed', 'cancelled');
+  CREATE TABLE orders (
+      id UUID PRIMARY KEY,
+      status order_status NOT NULL DEFAULT 'pending'
+  )
+gorm: type OrderStatus string; const (StatusPending OrderStatus = "pending"; ...) type Order struct { Status OrderStatus `gorm:"type:varchar(20)"` }
+benefits: Type safety, clear values, smaller storage than strings
+
+@pattern[id=pg-pattern-060, category=monitoring]
+name: Query Performance Monitoring
+use_case: Identify slow queries
+when: Production environment, performance optimization
+code: |
+  -- Enable pg_stat_statements
+  CREATE EXTENSION pg_stat_statements;
+
+  -- Find slow queries
+  SELECT query, mean_exec_time, calls
+  FROM pg_stat_statements
+  ORDER BY mean_exec_time DESC
+  LIMIT 10;
+benefits: Identify performance bottlenecks, data-driven optimization
+
+@pattern[id=pg-pattern-070, category=migrations]
+name: Versioned Migrations
+use_case: Database schema evolution
+when: Team development, production deployments
+code: |
+  -- migrations/000001_create_users.up.sql
+  CREATE TABLE users (...);
+
+  -- migrations/000001_create_users.down.sql
+  DROP TABLE users;
+
+  -- Run: migrate -path migrations -database "postgres://..." up
+benefits: Reproducible schema, rollback capability, team collaboration
+tool: github.com/golang-migrate/migrate/v4
+
+@summary
+total: 13
+categories: schema_design(5), indexing(3), queries(2), transactions(1), performance(1), monitoring(1), migrations(1)

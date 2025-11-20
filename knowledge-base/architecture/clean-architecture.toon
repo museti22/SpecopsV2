@@ -1,0 +1,226 @@
+@toon/knowledge-base
+version: 1.0
+category: architecture
+expert: arch-enforcer
+pattern: clean_architecture
+stack: go+fiber+gorm+postgresql
+last_updated: 2025-11-18
+
+# Clean Architecture Rules for SpecOps Stack
+
+@layer[name=domain, level=1, position=core]
+description: Core business logic, entities, business rules
+responsibility: Define domain models, business rules, domain errors, repository interfaces
+dependencies: NONE (completely independent)
+allowed_imports: Only stdlib (context, errors, time, fmt) and uuid
+forbidden_imports: gorm, fiber, database drivers, infrastructure, presentation
+directory_structure: domain/*.go
+file_examples: user.go, order.go, user_repository.go (interface), errors.go
+
+@layer[name=application, level=2, position=use_cases]
+description: Application business rules, orchestration, use cases
+responsibility: Implement use cases, coordinate domain entities, transaction management
+dependencies: domain layer only
+allowed_imports: domain, stdlib, uuid
+forbidden_imports: gorm, fiber, database drivers, HTTP handlers, infrastructure details
+directory_structure: application/usecases/*.go
+file_examples: create_user_usecase.go, place_order_usecase.go
+
+@layer[name=infrastructure, level=3, position=outer]
+description: External concerns, frameworks, tools, databases
+responsibility: Implement repository interfaces, database access, external APIs, file I/O
+dependencies: domain (interfaces), application (optional)
+allowed_imports: domain interfaces, gorm, database drivers, external libraries
+forbidden_imports: presentation layer, HTTP handlers
+directory_structure: infrastructure/persistence/*.go, infrastructure/external/*.go
+file_examples: user_repository_impl.go, gorm_user_repository.go, email_service.go
+
+@layer[name=presentation, level=4, position=outermost]
+description: User interface, API handlers, HTTP routing
+responsibility: Handle HTTP requests, validate input, call use cases, format responses
+dependencies: application (use cases), domain (for DTOs/errors)
+allowed_imports: fiber, application use cases, domain errors, validators
+forbidden_imports: gorm, database access, infrastructure persistence
+directory_structure: presentation/handlers/*.go, presentation/routes/*.go, presentation/dto/*.go
+file_examples: user_handler.go, routes.go, user_dto.go
+
+@rule[id=arch-001, severity=CRITICAL, layer=domain]
+name: Domain Must Not Import Infrastructure
+violation: domain/user.go imports gorm or fiber
+reason: Domain is the core, must be independent of frameworks
+fix_strategy: Define interfaces in domain, implement in infrastructure
+enforcement: Check imports in domain/*.go files
+
+@rule[id=arch-002, severity=CRITICAL, layer=domain]
+name: No Framework Dependencies in Domain
+violation: type User struct { gorm.Model; Name string }
+reason: Domain entities must be framework-agnostic
+fix_strategy: Remove gorm.Model, define own ID/timestamps
+enforcement: Grep for "gorm\." in domain/*.go
+
+@rule[id=arch-003, severity=CRITICAL, layer=application]
+name: Application Cannot Import Infrastructure Implementation
+violation: application/usecases/create_user.go imports infrastructure/persistence
+reason: Use cases depend on interfaces, not implementations
+fix_strategy: Inject repository via constructor, depend only on domain interface
+enforcement: Check imports in application/*.go files
+
+@rule[id=arch-004, severity=CRITICAL, layer=infrastructure]
+name: Infrastructure Implements Domain Interfaces
+violation: Infrastructure defines its own repository interface
+reason: Dependency Inversion Principle - domain defines contracts
+fix_strategy: Implement domain.UserRepository interface in infrastructure
+enforcement: Verify infrastructure structs implement domain interfaces
+
+@rule[id=arch-005, severity=MAJOR, layer=presentation]
+name: No Business Logic in Handlers
+violation: Handler contains validation logic, business rules
+reason: Handlers should be thin, delegate to use cases
+fix_strategy: Move business logic to use cases, handlers only parse/format
+enforcement: Handlers should call use case.Execute(), minimal logic
+
+@rule[id=arch-006, severity=MAJOR, layer=presentation]
+name: No Database Access in Presentation
+violation: Handler directly calls db.Find()
+reason: Presentation must not bypass use cases
+fix_strategy: Create use case, inject repository, call from handler
+enforcement: No gorm imports in presentation/*.go
+
+@rule[id=arch-007, severity=MAJOR, layer=all]
+name: Dependency Direction: Outer → Inner Only
+violation: Domain imports application; infrastructure imports presentation
+reason: Dependencies point inward toward domain
+fix_strategy: Reverse dependency using interfaces (Dependency Inversion)
+enforcement: Check import paths follow level hierarchy
+
+@rule[id=arch-008, severity=CRITICAL, layer=domain]
+name: Domain Errors Defined in Domain
+violation: Infrastructure defines ErrUserNotFound
+reason: Business errors are domain concepts
+fix_strategy: Define var ErrUserNotFound = errors.New(...) in domain/errors.go
+enforcement: All custom errors in domain/errors.go
+
+@anti-pattern[id=arch-ap-001, severity=CRITICAL]
+name: Anemic Domain Model
+bad: type User struct { ID uuid.UUID; Name string }; // no behavior
+good: func (u *User) ChangePassword(old, new string) error { /* validation, hashing */ }
+reason: Domain entities should encapsulate behavior and business rules
+fix_strategy: Add methods to domain entities for business operations
+
+@anti-pattern[id=arch-ap-002, severity=CRITICAL]
+name: God Object / Fat Use Case
+bad: CreateUpdateDeleteUserUseCase handles 10+ operations
+good: CreateUserUseCase, UpdateUserUseCase, DeleteUserUseCase (separate)
+reason: Single Responsibility Principle - one use case per operation
+fix_strategy: Split into focused use cases
+
+@anti-pattern[id=arch-ap-003, severity=MAJOR]
+name: Leaking Infrastructure Details to Domain
+bad: func (uc *UseCase) Execute() (*gorm.DB, error)
+good: func (uc *UseCase) Execute() (*domain.User, error)
+reason: Use cases return domain entities, never infrastructure types
+fix_strategy: Return domain types only
+
+@anti-pattern[id=arch-ap-004, severity=MAJOR]
+name: Presentation DTOs in Domain
+bad: type User struct { ID uuid.UUID `json:"id"` }
+reason: Domain should be framework-agnostic, no JSON tags
+fix_strategy: Create separate DTOs in presentation layer
+
+@pattern[id=arch-pattern-001]
+name: Repository Interface in Domain
+code: |
+  // domain/user_repository.go
+  type UserRepository interface {
+      FindByID(ctx context.Context, id uuid.UUID) (*User, error)
+      Create(ctx context.Context, user *User) error
+  }
+benefits: Domain defines contract, testable, swappable implementations
+
+@pattern[id=arch-pattern-002]
+name: Use Case with Injected Dependencies
+code: |
+  // application/usecases/create_user.go
+  type CreateUserUseCase struct {
+      userRepo domain.UserRepository
+      emailSender EmailSender
+  }
+  func NewCreateUserUseCase(repo domain.UserRepository, sender EmailSender) *CreateUserUseCase {
+      return &CreateUserUseCase{userRepo: repo, emailSender: sender}
+  }
+  func (uc *CreateUserUseCase) Execute(ctx context.Context, input CreateUserInput) (*domain.User, error) {
+      // orchestrate domain logic
+  }
+benefits: Testable (mock dependencies), decoupled, clear dependencies
+
+@pattern[id=arch-pattern-003]
+name: Thin Handler Delegating to Use Case
+code: |
+  // presentation/handlers/user_handler.go
+  func (h *UserHandler) CreateUser(c *fiber.Ctx) error {
+      var dto CreateUserDTO
+      if err := c.BodyParser(&dto); err != nil { return c.Status(400).JSON(...) }
+      user, err := h.createUserUseCase.Execute(c.Context(), dto.ToInput())
+      if err != nil {
+          if errors.Is(err, domain.ErrUserAlreadyExists) { return c.Status(409).JSON(...) }
+          return c.Status(500).JSON(...)
+      }
+      return c.Status(201).JSON(UserDTO.FromDomain(user))
+  }
+benefits: Handlers are thin, use case reusable, clear separation
+
+@directory_structure
+project_root/
+  domain/
+    user.go                # Entity with business logic
+    order.go               # Entity
+    user_repository.go     # Interface
+    order_repository.go    # Interface
+    errors.go              # Domain errors (ErrUserNotFound, etc.)
+  application/
+    usecases/
+      create_user.go       # Use case
+      place_order.go       # Use case
+  infrastructure/
+    persistence/
+      gorm_user_repository.go    # Implementation
+      gorm_order_repository.go   # Implementation
+    external/
+      smtp_email_service.go      # External service
+  presentation/
+    handlers/
+      user_handler.go      # HTTP handlers
+      order_handler.go     # HTTP handlers
+    routes/
+      routes.go            # Fiber routes
+    dto/
+      user_dto.go          # DTOs for HTTP
+      order_dto.go         # DTOs for HTTP
+  main.go                  # Composition root (wire dependencies)
+
+@dependency_flow
+Request → Handler (presentation)
+       → Use Case (application)
+       → Domain Entity (domain)
+       → Repository Interface (domain - contract)
+       → Repository Implementation (infrastructure)
+       → Database (gorm)
+
+@validation_checklist
+[x] Domain layer has zero non-stdlib imports (except uuid)
+[x] All repository interfaces defined in domain
+[x] Infrastructure implements domain interfaces
+[x] Use cases depend only on domain
+[x] Handlers delegate to use cases, no business logic
+[x] Domain entities have behavior, not anemic
+[x] Custom errors defined in domain/errors.go
+[x] DTOs separate from domain entities
+[x] No gorm.Model in domain entities
+[x] Dependencies point inward (outer → inner)
+
+@summary
+layers: 4 (domain, application, infrastructure, presentation)
+rules: 8 critical architecture rules
+anti_patterns: 4 architecture violations
+patterns: 3 recommended patterns
+enforcement: Import path validation, layer separation, dependency direction

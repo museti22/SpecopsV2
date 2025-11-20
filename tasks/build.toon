@@ -1,0 +1,112 @@
+@specops/task
+version: 2.0.0
+id: build
+name: Build Project
+category: build
+priority: HIGH
+
+@description
+Build backend and frontend for production deployment
+
+@usage
+Called by: CI/CD pipeline, manual build, release workflow
+Purpose: Compile and package application for deployment
+
+@inputs
+build_target:
+  all: Build backend + frontend (default)
+  backend: Build Go binary only
+  frontend: Build Svelte production bundle only
+
+environment:
+  development: Dev build with debug symbols
+  production: Production build (optimized, minified)
+
+@outputs
+build_artifacts:
+  backend_binary: Path to compiled Go binary
+  frontend_bundle: Path to frontend build directory
+  build_successful: Boolean
+  build_duration: Seconds
+
+@task_steps
+step_1_clean:
+  action: |
+    Clean previous build artifacts
+    ```bash
+    rm -rf dist/ build/ *.exe
+    ```
+
+step_2_backend_build:
+  condition: build_target in [all, backend]
+  action: |
+    Build Go backend:
+    ```bash
+    # Production build (optimized)
+    CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o dist/app cmd/api/main.go
+
+    # Or for current OS
+    go build -ldflags="-s -w" -o dist/app cmd/api/main.go
+    ```
+  output: backend_binary
+
+step_3_frontend_build:
+  condition: build_target in [all, frontend]
+  action: |
+    Build Svelte frontend:
+    ```bash
+    cd frontend
+    npm run build
+    # Outputs to frontend/build/
+    ```
+  output: frontend_bundle
+
+step_4_verify:
+  action: |
+    Verify build artifacts exist
+    Check binary executes
+    Check frontend bundle contains index.html
+  output: verification_results
+
+@commands
+build_all:
+  description: "Build backend and frontend"
+  command: "go build -o dist/app cmd/api/main.go && cd frontend && npm run build"
+
+build_backend:
+  description: "Build Go backend only"
+  command: "go build -ldflags=\"-s -w\" -o dist/app cmd/api/main.go"
+
+build_frontend:
+  description: "Build Svelte frontend only"
+  command: "cd frontend && npm run build"
+
+build_prod:
+  description: "Production build (optimized)"
+  command: "CGO_ENABLED=0 go build -ldflags=\"-s -w\" -trimpath -o dist/app cmd/api/main.go"
+
+@success_criteria
+build_successful: true
+no_build_errors: true
+artifacts_exist: true
+
+@error_handling
+build_failure:
+  action: Report build error, exit with code 1
+  output: Build error details
+
+missing_dependencies:
+  action: Run go mod download or npm install
+  retry: true
+
+@performance
+backend_build_time: ~30 seconds
+frontend_build_time: ~60 seconds
+total_time: ~90 seconds
+
+@integration
+called_by: [CI/CD pipeline, release workflow, manual]
+output_consumed_by: [Deployment, Docker build]
+
+@version_history
+2.0.0: Initial TOON task version

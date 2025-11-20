@@ -1,0 +1,296 @@
+@specops/parser
+version: 2.0.0
+name: TOON Format Parser
+description: Parser for TOON (Token-Optimized Object Notation) - the native format of SpecOps v2
+
+@philosophy
+TOON is the "LLVM IR of specifications" - a low-level, token-efficient format optimized for AI parsing.
+- Minimal syntax overhead
+- Structured annotations for fast lookup
+- Human-readable but IA-optimized
+- Self-documenting through annotations
+
+@format_specification
+file_extension: .toon
+encoding: UTF-8
+line_endings: LF (Unix) or CRLF (Windows)
+indentation: 2 spaces (recommended, not enforced)
+
+@syntax_rules
+comments:
+  single_line: # Comment
+  block: Not supported (use multiple single-line)
+  example: |
+    # This is a comment
+    @section
+    key: value  # Inline comment supported
+
+annotations:
+  syntax: @annotation_name[key1=value1, key2=value2]
+  purpose: Structured metadata for fast parsing
+  placement: Start of line, before content block
+  examples:
+    - @specops/agent
+    - @anti-pattern[id=go-001, severity=CRITICAL, auto_fix=true]
+    - @pattern[id=pattern-001, category=clean_architecture]
+    - @library[name=fiber, version=v2.52.0+, priority=REQUIRED]
+
+key_value_pairs:
+  syntax: key: value
+  indentation: Indicates hierarchy
+  multiline_values: Use pipe | for multiline
+  example: |
+    name: Go Expert
+    description: Senior Go developer
+    code: |
+      func main() {
+        fmt.Println("Hello")
+      }
+
+structured_blocks:
+  start: @annotation or key:
+  content: Indented key-value pairs or text
+  end: Next annotation or unindented line
+  example: |
+    @persona
+    role: Senior Developer
+    experience: 10+ years
+
+    @decision_engine[type=goroutines]
+    question: Should I use goroutine?
+    criteria: |
+      - I/O bound? → YES
+      - CPU intensive? → YES with pool
+
+lists:
+  syntax: [item1, item2, item3]
+  inline: Comma-separated in brackets
+  multiline: One item per line with dash
+  examples:
+    inline: expertise: [Go, Clean Architecture, GORM]
+    multiline: |
+      steps:
+        - Load config
+        - Initialize agents
+        - Execute workflow
+
+@annotation_types
+document_header:
+  annotation: @specops/{type}
+  purpose: Identify document type
+  required: true
+  position: First line
+  examples:
+    - @specops/agent
+    - @specops/workflow
+    - @specops/config
+    - @toon/knowledge-base
+
+metadata:
+  annotations: version, id, name, category, icon, priority
+  purpose: Document metadata
+  required: version
+  examples:
+    - version: 2.0.0
+    - id: go-expert
+    - category: expert
+
+structured_data:
+  annotations: @anti-pattern, @pattern, @library, @rule
+  purpose: Structured knowledge entries
+  attributes: In square brackets [key=value, ...]
+  required_attributes: id (for most)
+  examples:
+    - @anti-pattern[id=go-001, severity=CRITICAL, auto_fix=true]
+    - @pattern[id=pattern-001, category=clean_architecture]
+    - @library[name=fiber, version=v2.52.0+, priority=REQUIRED]
+
+decision_structures:
+  annotations: @decision_engine, @criteria, @recommendation
+  purpose: Decision-making logic
+  attributes: type, category
+  examples:
+    - @decision_engine[type=goroutines]
+    - @decision_engine[type=error_handling]
+
+@parsing_algorithm
+phase_1_lexical_analysis:
+  step_1: Read file line by line
+  step_2: Identify annotations (@pattern)
+  step_3: Tokenize key-value pairs
+  step_4: Detect indentation levels
+  step_5: Build token stream
+
+phase_2_syntactic_analysis:
+  step_1: Parse annotations and attributes
+  step_2: Build hierarchical structure from indentation
+  step_3: Group key-value pairs into blocks
+  step_4: Validate syntax rules
+  step_5: Generate AST (Abstract Syntax Tree)
+
+phase_3_semantic_analysis:
+  step_1: Validate required fields
+  step_2: Check data types
+  step_3: Resolve references
+  step_4: Validate constraints
+  step_5: Generate semantic model
+
+phase_4_object_construction:
+  step_1: Instantiate objects from AST
+  step_2: Populate object properties
+  step_3: Link references
+  step_4: Validate object integrity
+  step_5: Return parsed object
+
+@validation_rules
+required_fields:
+  @specops/agent: [version, id, name]
+  @specops/workflow: [version, id, name]
+  @specops/config: [version, project, user, stack]
+  @anti-pattern: [id, severity, category]
+  @pattern: [id, category, use_case]
+  @library: [name, version, category]
+
+data_types:
+  version: Semantic version string (x.y.z)
+  severity: Enum [CRITICAL, MAJOR, MINOR]
+  priority: Enum [REQUIRED, RECOMMENDED, OPTIONAL]
+  auto_fix: Boolean [true, false]
+
+constraints:
+  id: Unique within document type
+  severity: Must be valid enum value
+  version: Must match semantic versioning
+  references: Must exist in knowledge base
+
+@optimization
+token_efficiency:
+  strategy: Minimal syntax overhead
+  techniques:
+    - No closing tags (indentation-based)
+    - Short annotation names (@anti-pattern vs <anti-pattern>)
+    - Inline attributes [key=value] vs separate tags
+    - Multiline with | instead of quoted strings
+
+parsing_performance:
+  strategy: Single-pass parsing where possible
+  caching: Parsed objects cached in memory
+  lazy_evaluation: Only parse on-demand
+  indexing: Build index of annotations for fast lookup
+
+@error_handling
+syntax_errors:
+  invalid_annotation: Report line number and expected format
+  missing_required_field: Report field name and annotation
+  invalid_indentation: Report line number and expected level
+  invalid_data_type: Report field name and expected type
+
+recovery:
+  strategy: Report error, skip invalid block, continue parsing
+  fallback: Use default values for optional fields
+  logging: Log all errors to parser.log
+
+@examples
+minimal_agent:
+  code: |
+    @specops/agent
+    version: 2.0.0
+    id: go-expert
+    name: Go Expert
+
+full_anti_pattern:
+  code: |
+    @anti-pattern[id=go-001, severity=CRITICAL, auto_fix=true]
+    name: Error Ignoring
+    category: error_handling
+    bad: result, _ := repo.FindByID(id)
+    good: result, err := repo.FindByID(id); if err != nil { return err }
+    reason: Errors MUST be handled explicitly
+    fix_strategy: Add error check with appropriate handling
+
+decision_engine:
+  code: |
+    @decision_engine[type=goroutines]
+    question: Should I use a goroutine?
+    criteria: |
+      - I/O bound operation? → YES
+      - CPU intensive + parallelizable? → YES with pool
+      - Sequential + fast? → NO
+    recommendation: Use for HTTP, DB, background jobs. Avoid for calculations.
+
+config_file:
+  code: |
+    @specops/config
+    version: 2.0.0
+
+    @project
+    name: EOWORK
+    stack: go+svelte+postgresql
+
+    @user
+    name: Wili
+    language: Spanish
+
+    @stack
+    backend:
+      language: go
+      framework: fiber
+
+@comparison_with_other_formats
+vs_yaml:
+  yaml_tokens: "~150 tokens for anti-pattern definition"
+  toon_tokens: "~100 tokens for same definition"
+  savings: "~33% token reduction"
+  readability: "TOON slightly less readable, YAML more verbose"
+  parsing: "TOON faster (single-pass), YAML requires multi-pass"
+
+vs_json:
+  json_tokens: "~200 tokens (closing braces, quotes)"
+  toon_tokens: "~100 tokens"
+  savings: "~50% token reduction"
+  readability: "TOON more readable, JSON machine-first"
+  parsing: "Similar performance"
+
+vs_xml:
+  xml_tokens: "~300 tokens (opening/closing tags)"
+  toon_tokens: "~100 tokens"
+  savings: "~67% token reduction"
+  readability: "TOON much more readable"
+  parsing: "TOON significantly faster"
+
+vs_markdown:
+  markdown_tokens: "~120 tokens (similar readability)"
+  toon_tokens: "~100 tokens"
+  savings: "~17% token reduction"
+  readability: "Markdown more human-friendly, TOON more structured"
+  parsing: "TOON faster (structured), Markdown requires complex parsing"
+
+@migration_tools
+md_to_toon:
+  location: core/sync/md-to-toon.rules.toon
+  purpose: Convert Markdown to TOON
+  strategy: Rule-based transformation
+  automation: Planned (future)
+
+yaml_to_toon:
+  location: core/sync/yaml-to-toon.rules.toon
+  purpose: Convert YAML to TOON
+  strategy: Structure mapping
+  automation: Planned (future)
+
+@version_compatibility
+toon_format_version: 1.0
+backward_compatibility: Not guaranteed across major versions
+forward_compatibility: Parsers should ignore unknown annotations
+migration_path: Automated migration tools provided
+
+@grammar_bnf
+annotation: "@" identifier [ "[" attributes "]" ]
+identifier: [a-zA-Z_][a-zA-Z0-9_/]*
+attributes: attribute ( "," attribute )*
+attribute: identifier "=" value
+value: string | number | boolean | list
+key_value: identifier ":" ( simple_value | multiline_value )
+simple_value: [^\n]+
+multiline_value: "|" INDENT ( line )* DEDENT
+list: "[" item ( "," item )* "]"

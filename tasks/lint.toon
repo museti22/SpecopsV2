@@ -1,0 +1,156 @@
+@specops/task
+version: 2.0.0
+id: lint
+name: Lint and Format Code
+category: quality
+priority: MEDIUM
+
+@description
+Run linters and formatters for Go and Svelte code to ensure code quality and style consistency
+
+@usage
+Called by: Pre-commit hooks, CI/CD pipeline, quality-gate workflow
+Purpose: Enforce code style and catch potential bugs through static analysis
+
+@inputs
+lint_scope:
+  all: Lint backend + frontend (default)
+  backend: Lint Go code only
+  frontend: Lint Svelte code only
+
+auto_fix: Boolean - automatically fix fixable issues
+strict_mode: Boolean - fail on warnings
+
+@outputs
+lint_results:
+  passed: Boolean
+  total_issues: Number
+  errors: Number
+  warnings: Number
+  fixed_issues: Number
+
+@task_steps
+step_1_backend_lint:
+  condition: lint_scope in [all, backend]
+  action: |
+    Run Go linters:
+    ```bash
+    # Format
+    gofmt -w -s .
+
+    # Imports
+    goimports -w .
+
+    # Vet (builtin static analysis)
+    go vet ./...
+
+    # golangci-lint (comprehensive linter)
+    golangci-lint run ./...
+    ```
+  output: backend_lint_results
+
+step_2_frontend_lint:
+  condition: lint_scope in [all, frontend]
+  action: |
+    Run Svelte linters:
+    ```bash
+    cd frontend
+
+    # ESLint
+    npm run lint
+
+    # Prettier (format)
+    npm run format
+
+    # Svelte-check (type checking)
+    npm run check
+    ```
+  output: frontend_lint_results
+
+step_3_aggregate:
+  action: |
+    Aggregate lint results
+    Count total issues
+    Determine pass/fail
+  output: aggregated_lint_results
+
+@commands
+lint_all:
+  description: "Lint all code"
+  command: "golangci-lint run ./... && cd frontend && npm run lint"
+
+lint_backend:
+  description: "Lint Go code"
+  command: "golangci-lint run ./..."
+
+lint_frontend:
+  description: "Lint Svelte code"
+  command: "cd frontend && npm run lint"
+
+format_all:
+  description: "Format all code"
+  command: "gofmt -w -s . && goimports -w . && cd frontend && npm run format"
+
+format_backend:
+  description: "Format Go code"
+  command: "gofmt -w -s . && goimports -w ."
+
+format_frontend:
+  description: "Format Svelte code"
+  command: "cd frontend && npm run format"
+
+@linter_configuration
+backend_linters:
+  - gofmt: "Standard Go formatter"
+  - goimports: "Import organizer"
+  - go vet: "Built-in static analysis"
+  - golangci-lint: "Comprehensive linter suite"
+    enabled:
+      - errcheck: "Check for unchecked errors"
+      - gosimple: "Simplify code"
+      - staticcheck: "Advanced static analysis"
+      - unused: "Find unused code"
+      - govet: "Go vet checks"
+      - ineffassign: "Detect ineffective assignments"
+
+frontend_linters:
+  - eslint: "JavaScript/TypeScript linter"
+  - prettier: "Code formatter"
+  - svelte-check: "Svelte type checking"
+
+@success_criteria
+no_errors: true
+warnings_acceptable: true (unless strict_mode)
+all_files_formatted: true
+
+@error_handling
+lint_errors:
+  action: Report errors, fail build
+  output: Error details with file:line
+
+lint_warnings:
+  action: Report warnings, fail only if strict_mode
+  output: Warning details
+
+@auto_fix_rules
+fixable_issues:
+  - Formatting (gofmt, prettier)
+  - Import organization (goimports)
+  - Simple style issues
+
+not_fixable:
+  - Logic errors
+  - Unchecked errors (errcheck)
+  - Complex code smells
+
+@performance
+backend_lint_time: ~15 seconds
+frontend_lint_time: ~10 seconds
+total_time: ~25 seconds
+
+@integration
+called_by: [Pre-commit hooks, quality-gate, CI/CD]
+output_consumed_by: [Quality reports, developers]
+
+@version_history
+2.0.0: Initial TOON task version

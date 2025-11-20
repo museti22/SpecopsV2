@@ -1,0 +1,59 @@
+@specops/workflow
+version: 1.0.0
+id: specops-creative-kickoff
+name: SpecOps Creative Kickoff
+category: planning
+priority: HIGH
+
+@description
+Run the required creative + strategy workflows (brainstorming, product brief, PRD, UX readiness) before entering the declarative SpecOps pipeline. Each step points to the official TOON files so the LLM can execute them and store artifacts under `.specops/artifacts/**`.
+
+@workflow_steps
+step_1_brainstorming:
+  name: Run brainstorming workflow
+  action: |
+    1. Load `modules/creative/workflows/brainstorming.toon` (shortcut: `/brainstorming`).
+    2. Use `.specops/prompts/idea.md` as the prompt and facilitate a full ideation session (Mind Map, SCAMPER, Six Thinking Hats).
+    3. Generate:
+       - `.specops/artifacts/discovery/business_overview.toon`
+       - `.specops/artifacts/discovery/research.toon`
+    4. Capture goals, personas, success metrics, risks, and competitor insights.
+    5. Save raw ideation notes to `.specops/artifacts/discovery/brainstorming-output.md`.
+  output: discovery_artifacts
+
+step_2_product_brief:
+  name: Build product brief
+  action: |
+    1. Execute `modules/core/workflows/product-brief.toon` (shortcut: `/product-brief`).
+    2. Use brainstorming deliverables as input plus any stakeholder notes.
+    3. Document vision, north-star metrics, timeline, dependencies, stakeholders, and positioning.
+    4. Save canonical brief to `.specops/artifacts/discovery/product_brief.toon`.
+    5. Update `/.specops/workplan.json` if epics or stories change based on new findings.
+  output: product_brief
+
+step_3_prd:
+  name: Draft Product Requirements Document
+  action: |
+    1. Expand the product brief into a detailed PRD using the strategy workflows (`/prd`, `/requirements`, `/design-thinking`).
+    2. Capture user stories, acceptance criteria, flows, KPIs, risks, and non-functional requirements.
+    3. Store the PRD at `.specops/artifacts/planning/prd.toon` (use markdown/TOON format).
+    4. Log the gate status in `.specops/gates/validate_prd.json` with `status: "pending"` (later `pass|fail` during reviews).
+  output: prd
+
+step_4_ux:
+  name: Draft UX baseline
+  action: |
+    1. If the solution has UI, run the UX exploration workflows (e.g., modules/creative/ux, `/storytelling` for flows, `/brainstorming` for UI ideas).
+    2. Produce low-fidelity flows, key screens, and navigation notes.
+    3. Document findings in `.specops/artifacts/planning/ux.toon` or attach links to wireframes.
+    4. If the product is API-only/back-end, note "No UI scope" in the same file for traceability.
+  output: ux
+
+step_5_handoff:
+  name: Handoff to SpecOps declarative pipeline
+  action: |
+    1. Confirm discovery/planning artifacts exist under `.specops/artifacts/`.
+    2. Ensure the PRD gate file reflects the review status.
+    3. Run `specops next --workflow specops` to let the declarative pipeline (planning → solutioning → implementation) take over.
+    4. Follow every step from `.specops/current-step.txt` and keep updating gates/artifacts as instructed.
+  output: specops_pipeline_ready

@@ -1,0 +1,377 @@
+@specops/workflow
+version: 2.0.0
+id: brainstorming
+name: Interactive Brainstorming Session
+category: creative
+priority: MEDIUM
+module: creative
+
+@description
+Facilitate interactive brainstorming sessions using diverse creative techniques to generate and refine ideas
+
+@trigger
+event: User wants to brainstorm ideas
+command: /brainstorm or "brainstorm ideas"
+context_required: Topic or problem to brainstorm
+
+@inputs
+brainstorm_topic:
+  topic: Main topic or problem to explore
+  context: Background information
+  constraints: Any constraints or requirements
+
+session_config:
+  duration: Quick (15 min) | Standard (30 min) | Deep (60 min)
+  technique: Auto | Mind Map | SCAMPER | Random Word | Six Thinking Hats
+  participant_count: Solo | Small Group (2-5) | Large Group (6+)
+
+@outputs
+brainstorming_results:
+  raw_ideas: All ideas generated (unfiltered)
+  categorized_ideas: Ideas organized by theme
+  top_ideas: Best ideas ranked by criteria
+  action_items: Next steps with selected ideas
+
+session_summary:
+  technique_used: Which technique was applied
+  total_ideas_generated: Count
+  duration: Actual time spent
+  insights: Key insights from session
+
+@expert_integration
+consultation_mode: interactive
+primary_expert: brainstorming-coach
+supporting_experts: [creative-problem-solver]
+decision_logging: enabled
+
+@workflow_steps
+step_1_setup:
+  name: Setup Brainstorming Session
+  action: |
+    1. Understand the topic/problem
+    2. Ask clarifying questions:
+       - What are you trying to achieve?
+       - Who is this for?
+       - What constraints exist?
+       - What have you already tried?
+    3. Choose brainstorming technique (or auto-select)
+    4. Set expectations and ground rules
+
+  ground_rules:
+    - No criticism during idea generation
+    - Quantity over quality initially
+    - Build on others' ideas
+    - Wild ideas welcome
+    - Stay focused on topic
+
+  output: session_context
+
+step_2_divergent_thinking:
+  name: Divergent Thinking - Generate Ideas
+  action: |
+    Apply selected technique to generate maximum ideas:
+
+    MIND MAP:
+    - Start with central topic
+    - Branch out with main themes
+    - Add sub-branches with specific ideas
+    - Look for connections
+
+    SCAMPER:
+    - Substitute: What can be substituted?
+    - Combine: What can be combined?
+    - Adapt: What can be adapted?
+    - Modify: What can be modified?
+    - Put to other use: What else can it be used for?
+    - Eliminate: What can be removed?
+    - Reverse: What can be reversed?
+
+    RANDOM WORD:
+    - Generate random word
+    - Force connection to topic
+    - Explore unexpected associations
+
+    SIX THINKING HATS:
+    - White Hat: Facts and information
+    - Red Hat: Emotions and feelings
+    - Black Hat: Caution and risks
+    - Yellow Hat: Benefits and optimism
+    - Green Hat: Creativity and new ideas
+    - Blue Hat: Process and organization
+
+  facilitation:
+    - Encourage rapid idea generation
+    - Ask "What else?" frequently
+    - Build on promising threads
+    - Introduce variations
+    - Push for quantity (target: 20-50 ideas)
+
+  output: raw_ideas_list
+
+step_3_idea_expansion:
+  name: Expand and Build Ideas
+  action: |
+    For each promising idea:
+    1. Ask "How might we...?" questions
+    2. Explore variations
+    3. Combine ideas
+    4. Challenge assumptions
+    5. Push to extremes (what if unlimited budget? what if zero budget?)
+
+  expansion_techniques:
+    - "Yes, and..." building
+    - "What if..." exploration
+    - Analogies and metaphors
+    - Opposite thinking
+
+  output: expanded_ideas
+
+step_4_convergent_thinking:
+  name: Convergent Thinking - Evaluate Ideas
+  action: |
+    Narrow down to best ideas:
+    1. Group similar ideas into themes
+    2. Identify criteria for evaluation:
+       - Feasibility (can we do it?)
+       - Impact (will it make a difference?)
+       - Novelty (is it unique?)
+       - Alignment (fits our goals?)
+    3. Score each idea
+    4. Select top 5-10 ideas
+
+  evaluation_matrix:
+    criteria:
+      - Feasibility (1-5)
+      - Impact (1-5)
+      - Novelty (1-5)
+      - Alignment (1-5)
+    scoring: Sum or weighted average
+
+  output: evaluated_ideas
+
+step_5_idea_refinement:
+  name: Refine Top Ideas
+  action: |
+    For each top idea:
+    1. Define the core concept clearly
+    2. Identify key benefits
+    3. Address potential challenges
+    4. Sketch rough implementation approach
+    5. Estimate resources needed
+
+  refinement_template:
+    idea_name: "Clear, catchy name"
+    core_concept: "One sentence description"
+    key_benefits:
+      - Benefit 1
+      - Benefit 2
+    challenges:
+      - Challenge 1 (and how to address)
+    implementation:
+      - High-level approach
+    resources:
+      - Time, people, budget estimate
+
+  output: refined_ideas
+
+step_6_action_planning:
+  name: Create Action Plan
+  action: |
+    For selected ideas, create next steps:
+    1. Prioritize ideas (which to pursue first)
+    2. Define immediate actions
+    3. Assign ownership (if group session)
+    4. Set timeline
+    5. Identify success criteria
+
+  action_plan_template:
+    idea: "Idea name"
+    priority: HIGH | MEDIUM | LOW
+    next_steps:
+      - Action 1 (owner, deadline)
+      - Action 2 (owner, deadline)
+    success_criteria: "How we'll know it's working"
+
+  output: action_plan
+
+step_7_generate_summary:
+  name: Generate Session Summary
+  action: |
+    Create summary document:
+
+    ## Brainstorming Session Summary
+
+    **Topic:** {topic}
+    **Date:** {date}
+    **Technique:** {technique}
+    **Duration:** {duration}
+
+    ### Session Stats
+    - Total ideas generated: {count}
+    - Ideas categorized into: {theme_count} themes
+    - Top ideas selected: {top_count}
+
+    ### All Ideas (by theme)
+    {categorized_ideas_list}
+
+    ### Top Ideas
+    {refined_top_ideas}
+
+    ### Action Plan
+    {action_items}
+
+    ### Key Insights
+    {insights_from_session}
+
+  output: session_summary_document
+
+@brainstorming_techniques
+mind_map:
+  best_for: "Visual thinkers, exploring relationships"
+  time: "30-60 min"
+  description: "Start central, branch out themes, connect ideas"
+
+scamper:
+  best_for: "Improving existing ideas, product innovation"
+  time: "20-40 min"
+  description: "Systematic questioning: Substitute, Combine, Adapt, Modify, Put to other use, Eliminate, Reverse"
+
+random_word:
+  best_for: "Breaking mental blocks, creative jumpstart"
+  time: "15-30 min"
+  description: "Force connections between random words and topic"
+
+six_thinking_hats:
+  best_for: "Comprehensive exploration, group sessions"
+  time: "45-60 min"
+  description: "Explore topic from 6 perspectives: facts, emotions, risks, benefits, creativity, process"
+
+brainwriting:
+  best_for: "Introverts, remote teams, avoiding groupthink"
+  time: "20-30 min"
+  description: "Silent idea generation, then share and build"
+
+reverse_thinking:
+  best_for: "Problem-solving, challenging assumptions"
+  time: "20-30 min"
+  description: "How could we make this WORSE? Then reverse"
+
+@facilitation_tips
+encourage_quantity:
+  - Set a target (e.g., "Let's get to 30 ideas")
+  - Use time pressure ("5 more ideas in 3 minutes")
+  - Celebrate each idea
+
+avoid_early_judgment:
+  - Defer criticism until convergent phase
+  - If someone says "that won't work", respond "interesting, let's capture it"
+  - Model non-judgmental listening
+
+build_momentum:
+  - Start with easy warm-up questions
+  - Use "yes, and..." to build on ideas
+  - Acknowledge all contributions
+
+handle_blocks:
+  - If stuck, switch techniques
+  - Take a short break
+  - Ask "what would [expert] suggest?"
+  - Try opposite thinking
+
+@success_criteria
+ideas_generated: >= 20 raw ideas
+top_ideas_identified: 3-10 refined ideas
+action_plan_created: Clear next steps defined
+participant_engagement: High energy, active participation
+
+@example_session
+input:
+  topic: "How to improve team collaboration in remote work"
+  duration: Standard (30 min)
+  technique: SCAMPER
+
+session_flow:
+  step_1:
+    questions:
+      - Current pain points? (Hard to brainstorm remotely, async communication delays)
+      - What's working? (Slack, weekly calls)
+      - Constraints? (Budget, different time zones)
+
+  step_2_divergent:
+    technique: SCAMPER
+    ideas_generated:
+      - Substitute: Replace Slack with Discord (voice channels always on)
+      - Combine: Merge stand-ups with pair programming sessions
+      - Adapt: Adapt video game party chat for work
+      - Modify: Modify work hours for more overlap
+      - Put to other use: Use Figma for brainstorming, not just design
+      - Eliminate: Remove some meetings, replace with async video
+      - Reverse: Instead of scheduled meetings, have "office hours"
+    total: 32 ideas
+
+  step_3_expand:
+    promising_idea: "Virtual office hours where anyone can drop in"
+    expansions:
+      - What if we had themed office hours? (Design Monday, Code Review Tuesday)
+      - What if we combined it with virtual coffee?
+      - What if we recorded them for async viewers?
+
+  step_4_convergent:
+    criteria: [Feasibility: 5, Impact: 5, Novelty: 3, Alignment: 5]
+    top_5_ideas:
+      1. "Themed office hours" (18/20 score)
+      2. "Async video updates instead of some meetings" (17/20)
+      3. "Always-on voice channel for quick chats" (16/20)
+      4. "Figma for collaborative brainstorming" (15/20)
+      5. "Recorded pair programming sessions" (14/20)
+
+  step_5_refine:
+    idea_1:
+      name: "Themed Office Hours"
+      core_concept: "Daily 1-hour drop-in sessions with rotating themes"
+      benefits:
+        - Predictable collaboration time
+        - Low commitment (drop in if needed)
+        - Builds team connection
+      challenges:
+        - Time zones (solution: rotate times weekly)
+      implementation:
+        - Start with 2x/week, Monday & Thursday
+        - Use Google Meet open room
+        - Advertise themes in advance
+
+  step_6_action_plan:
+    next_steps:
+      - Schedule first themed office hour (by Friday)
+      - Create calendar invites
+      - Announce in team Slack
+      - Gather feedback after 2 weeks
+
+output:
+  total_ideas: 32
+  top_ideas: 5
+  action_plan: Created
+  next_session: "2 weeks - review results, brainstorm improvements"
+
+@error_handling
+low_engagement:
+  action: Switch techniques, take break, ask more questions
+
+too_many_ideas:
+  action: Great problem! Start convergent thinking earlier
+
+getting_stuck:
+  action: Use random word technique, take 5-min break, try opposite thinking
+
+@performance
+quick_session: 15-20 minutes (10-15 ideas)
+standard_session: 30-40 minutes (20-40 ideas)
+deep_session: 60+ minutes (40-100 ideas)
+
+@integration
+called_by: [Manual request, product-brief workflow, problem-solving workflow]
+calls: [brainstorming-coach agent]
+output_consumed_by: [Product planning, feature ideation, problem-solving]
+
+@version_history
+2.0.0: Initial TOON version for creative module

@@ -1,0 +1,38 @@
+goos: windows
+goarch: amd64
+pkg: github.com/eonexus/specops-v2/engine/go/tests/benchmarks
+cpu: Intel(R) Core(TM) Ultra 9 285K
+BenchmarkTemplateRepository_List-24                       	  135321	     29626 ns/op	    1975 B/op	      20 allocs/op
+BenchmarkTemplateRepository_List_Memory-24                	  117848	     29234 ns/op	    2088 B/op	      20 allocs/op
+BenchmarkTemplateRepository_Get-24                        	  245762	     15665 ns/op	     512 B/op	       3 allocs/op
+BenchmarkTemplateRepository_Get_Memory-24                 	  242864	     14817 ns/op	     512 B/op	       3 allocs/op
+BenchmarkTemplateRepository_ExtractVariables-24           	   61563	     62841 ns/op	    8601 B/op	      62 allocs/op
+BenchmarkTemplateRepository_ExtractVariables_Memory-24    	   63411	     57617 ns/op	    8604 B/op	      62 allocs/op
+BenchmarkTemplateRepository_Generate-24                   	    2535	   1471891 ns/op	   25771 B/op	     155 allocs/op
+BenchmarkTemplateRepository_Generate_Memory-24            	    2251	   1479549 ns/op	   26990 B/op	     157 allocs/op
+BenchmarkTemplateRepository_VariableReplacement-24        	  283888	     14017 ns/op	   10574 B/op	      34 allocs/op
+BenchmarkTemplateRepository_ListMany-24                   	   42998	     87382 ns/op	   51965 B/op	     561 allocs/op
+BenchmarkTemplateRepository_ParseTemplate-24              	1000000000	         0.1231 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParser_ParseWorkflow-24                          	  595543	      7767 ns/op	   15192 B/op	     131 allocs/op
+BenchmarkParser_ParseAgent-24                             	 1009982	      3474 ns/op	    7544 B/op	      64 allocs/op
+BenchmarkParser_ParseLargeWorkflow-24                     	   46282	     76072 ns/op	  115200 B/op	    1742 allocs/op
+BenchmarkParser_ToWorkflow-24                             	11481480	       292.4 ns/op	     704 B/op	       5 allocs/op
+BenchmarkParser_ParseWorkflow_Memory-24                   	  553612	      6847 ns/op	   15192 B/op	     131 allocs/op
+BenchmarkParser_ParseSections-24                          	  849783	      3919 ns/op	   10336 B/op	      63 allocs/op
+BenchmarkParser_MetadataExtraction-24                     	 1563021	      2215 ns/op	    5320 B/op	      29 allocs/op
+BenchmarkParser_StepParsing-24                            	  529992	      7007 ns/op	   15064 B/op	     133 allocs/op
+BenchmarkParser_CommentHandling-24                        	 1000000	      4151 ns/op	    8056 B/op	     118 allocs/op
+BenchmarkParser_ParseWorkflow_Parallel-24                 	  830079	      3853 ns/op	   15192 B/op	     131 allocs/op
+BenchmarkVersionRepository_LoadOfficial-24                	  267342	     12998 ns/op	    1152 B/op	       5 allocs/op
+BenchmarkVersionRepository_LoadOfficial_Memory-24         	  248376	     15165 ns/op	    1168 B/op	       5 allocs/op
+BenchmarkVersionRepository_Get-24                         	  285530	     13164 ns/op	    1152 B/op	       6 allocs/op
+BenchmarkVersionRepository_Get_Memory-24                  	  242170	     13681 ns/op	    1216 B/op	       6 allocs/op
+BenchmarkVersionRepository_GetCaseInsensitive-24          	  272766	     13233 ns/op	    1232 B/op	       6 allocs/op
+BenchmarkVersionRepository_LoadLargeVersionsFile-24       	  238714	     15288 ns/op	    7184 B/op	       5 allocs/op
+BenchmarkVersionRepository_VersionComparison-24           	208877720	        17.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVersionRepository_ParseVersionOutput-24          	45448118	        80.06 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVersionRepository_NormalizeVersion-24            	1000000000	         0.7921 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVersionRepository_LoadOfficial_Parallel-24       	  130984	     27279 ns/op	    1169 B/op	       5 allocs/op
+BenchmarkVersionRepository_FileRead-24                    	  135298	     27293 ns/op	    1752 B/op	       5 allocs/op
+PASS
+ok  	github.com/eonexus/specops-v2/engine/go/tests/benchmarks	129.772s

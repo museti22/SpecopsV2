@@ -1,0 +1,108 @@
+@specops/workflow
+version: 2.0.0
+id: design-thinking
+name: Design Thinking Process
+category: strategy
+priority: HIGH
+module: strategy
+
+@description
+Human-centered design process - Empathize, Define, Ideate, Prototype, Test
+
+@trigger
+event: User wants to apply design thinking
+command: /design-thinking
+context_required: Problem or opportunity to explore
+
+@inputs
+challenge:
+  description: What problem or opportunity?
+  users: Who are the users/customers?
+  context: Background and constraints
+
+@outputs
+design_solution:
+  user_insights: Empathy findings
+  problem_statement: Defined challenge
+  ideas: Brainstormed solutions
+  prototype: Low-fidelity prototype concept
+  test_results: User feedback
+
+@workflow_steps
+step_1_empathize:
+  name: Empathize with Users
+  action: |
+    Understand users deeply:
+    - Who are they?
+    - What are their needs?
+    - What are their pain points?
+    - What do they really want?
+    - What context do they operate in?
+
+  techniques:
+    - User interviews
+    - Observation
+    - Journey mapping
+    - Empathy mapping
+
+  output: user_insights
+
+step_2_define:
+  name: Define the Problem
+  action: |
+    Synthesize insights into problem statement:
+    - "How might we...?" format
+    - User-centered (not technology-centered)
+    - Specific yet flexible
+    - Actionable
+
+  problem_statement_template: |
+    [User] needs a way to [need]
+    because [insight].
+
+  output: problem_statement
+
+step_3_ideate:
+  name: Ideate Solutions
+  action: |
+    Generate many possible solutions:
+    - Quantity over quality
+    - Wild ideas welcome
+    - Build on others' ideas
+    - Use brainstorming techniques
+
+  output: solution_ideas
+
+step_4_prototype:
+  name: Build Prototype
+  action: |
+    Create low-fidelity prototype:
+    - Paper sketches
+    - Wireframes
+    - Mockups
+    - Role-play scenarios
+
+  output: prototype
+
+step_5_test:
+  name: Test with Users
+  action: |
+    Get user feedback:
+    - Show prototype
+    - Observe reactions
+    - Ask questions
+    - Iterate based on feedback
+
+  output: test_results
+
+@success_criteria
+user_centered: Solution addresses real user needs
+tested: Prototype tested with users
+actionable: Clear next steps defined
+
+@integration
+called_by: [Manual request, product development]
+calls: [design-thinking-coach agent]
+
+@version_history
+2.0.0: Initial TOON version for strategy module

@@ -1,0 +1,1172 @@
+@specops/workflow
+version: 2.0.0
+id: performance-audit
+name: Performance Audit & Optimization
+category: quality-assurance
+priority: HIGH
+
+@description
+Comprehensive performance audit using the performance-expert agent. Measures Web Vitals, analyzes backend/frontend/database performance, identifies bottlenecks, and provides optimization recommendations. Blocks deployment if performance targets not met.
+
+@trigger
+event: Performance audit requested or quality gate requires performance validation
+command: /performance-audit or automatic from quality-gate
+context_required: Running application (local or staging) for performance measurement
+
+@inputs
+audit_scope:
+  type: enum
+  values: [full, quick, targeted]
+  default: full
+  description: |
+    - full: Complete performance audit (all checks + load testing)
+    - quick: Fast audit (Web Vitals + critical metrics)
+    - targeted: Specific components (backend, frontend, database, infrastructure)
+
+targeted_components:
+  type: array
+  values: [backend, frontend, database, infrastructure, web_vitals]
+  required_if: audit_scope == "targeted"
+  description: Which components to audit when scope is targeted
+
+environment:
+  type: enum
+  values: [local, staging, production]
+  default: local
+  description: Environment to audit (affects thresholds and load testing)
+
+performance_threshold:
+  type: enum
+  values: [strict, standard, relaxed]
+  default: standard
+  description: |
+    - strict: Production-grade (Web Vitals "Good", p95 < 200ms)
+    - standard: Development-friendly (Web Vitals "Needs Improvement" ok, p95 < 500ms)
+    - relaxed: Minimal requirements (No blocking, warnings only)
+
+auto_optimize:
+  type: boolean
+  default: true
+  description: Automatically apply safe optimizations (add indexes, enable caching, etc.)
+
+load_testing:
+  type: boolean
+  default: false
+  description: Run load testing (requires full audit scope)
+
+@outputs
+performance_report:
+  format: markdown
+  sections:
+    - executive_summary
+    - performance_score
+    - web_vitals_analysis
+    - backend_performance
+    - frontend_performance
+    - database_performance
+    - infrastructure_performance
+    - bottlenecks_identified
+    - optimization_recommendations
+    - load_testing_results
+
+performance_score:
+  type: integer
+  range: 0-100
+  calculation: |
+    Weighted average:
+    - Web Vitals: 30% (LCP, FID, CLS, TTFB, FCP, TTI)
+    - Backend: 25% (Response time, throughput)
+    - Frontend: 25% (Bundle size, Lighthouse score)
+    - Database: 20% (Query performance, cache hit rate)
+
+performance_metrics:
+  web_vitals:
+    lcp: Largest Contentful Paint (ms)
+    fid: First Input Delay (ms)
+    cls: Cumulative Layout Shift (score)
+    ttfb: Time to First Byte (ms)
+    fcp: First Contentful Paint (ms)
+    tti: Time to Interactive (ms)
+  backend:
+    response_time_p50: 50th percentile (ms)
+    response_time_p95: 95th percentile (ms)
+    response_time_p99: 99th percentile (ms)
+    throughput: Requests per second
+    error_rate: Percentage
+  frontend:
+    bundle_size: Total JS size (KB)
+    initial_load_time: Time to interactive (ms)
+    lighthouse_score: 0-100
+  database:
+    query_time_avg: Average query time (ms)
+    slow_queries_count: Queries > 50ms
+    n_plus_one_detected: Boolean
+    cache_hit_rate: Percentage
+
+bottlenecks:
+  type: array
+  fields:
+    - severity: CRITICAL|HIGH|MEDIUM|LOW
+    - category: Backend|Frontend|Database|Infrastructure
+    - issue: Description
+    - impact: Performance impact quantified
+    - location: File/component affected
+    - optimization: Recommended fix
+    - priority: Impact vs Effort score
+
+optimizations:
+  type: array
+  fields:
+    - type: Optimization type
+    - applied: Boolean (auto-applied or manual)
+    - expected_improvement: Estimated performance gain
+    - actual_improvement: Measured improvement (if applied)
+
+@workflow_steps
+
+step_1_initialize_audit:
+  name: Initialize Performance Audit
+  action: |
+    1. Load performance-expert agent
+    2. Determine audit scope (full/quick/targeted)
+    3. Check environment (local/staging/production)
+    4. Verify application is running:
+       - Check Docker containers (docker ps)
+       - Check backend health endpoint
+       - Check frontend accessible
+    5. Set performance thresholds based on environment
+    6. Initialize performance monitoring
+  output: audit_context
+  agent: performance-expert
+  tool_usage:
+    - Bash: Check Docker, curl health endpoints
+
+step_2_web_vitals_measurement:
+  name: Measure Web Vitals (Real Browser)
+  condition: audit_scope == "full" || audit_scope == "quick" || "web_vitals" in targeted_components
+  action: |
+    Use Playwright to measure Web Vitals in real browser:
+
+    1. Launch Chromium browser
+    2. Navigate to application homepage
+    3. Inject Web Vitals library:
+       - Load https://unpkg.com/web-vitals@3/dist/web-vitals.iife.js
+    4. Measure Core Web Vitals:
+       - LCP (Largest Contentful Paint): Target < 2.5s
+       - FID (First Input Delay): Target < 100ms
+       - CLS (Cumulative Layout Shift): Target < 0.1
+    5. Measure Additional Vitals:
+       - TTFB (Time to First Byte): Target < 200ms
+       - FCP (First Contentful Paint): Target < 1.8s
+       - TTI (Time to Interactive): Target < 3.8s
+    6. Test multiple pages (homepage, dashboard, critical flows)
+    7. Calculate average and p95 for each metric
+    8. Compare against Google's thresholds:
+       - Good: Green
+       - Needs Improvement: Yellow
+       - Poor: Red
+
+    Evaluation:
+    - All metrics "Good" = 100 points
+    - Any "Needs Improvement" = -10 points per metric
+    - Any "Poor" = -25 points per metric
+  output: web_vitals_metrics
+  agent: performance-expert
+  integration: Uses Playwright (from e2e-verification setup)
+  tool_usage:
+    - Bash: Run Playwright script to measure Web Vitals
+
+step_3_lighthouse_audit:
+  name: Run Lighthouse Audit
+  condition: audit_scope == "full" || "frontend" in targeted_components
+  action: |
+    Run Google Lighthouse for comprehensive frontend audit:
+
+    1. Run Lighthouse CLI:
+       lighthouse http://localhost:3000 \
+         --output json \
+         --output html \
+         --chrome-flags="--headless"
+
+    2. Collect scores (0-100):
+       - Performance score
+       - Accessibility score
+       - Best Practices score
+       - SEO score
+
+    3. Analyze performance metrics:
+       - First Contentful Paint
+       - Speed Index
+       - Largest Contentful Paint
+       - Time to Interactive
+       - Total Blocking Time
+       - Cumulative Layout Shift
+
+    4. Identify opportunities:
+       - Eliminate render-blocking resources
+       - Properly size images
+       - Defer offscreen images
+       - Minify CSS/JS
+       - Enable text compression
+       - Reduce server response times
+
+    5. Extract diagnostics:
+       - Main thread work breakdown
+       - JavaScript execution time
+       - Network RTT
+       - Server response times
+  output: lighthouse_report
+  agent: performance-expert
+  tool_usage:
+    - Bash: Run lighthouse CLI
+    - Read: Parse lighthouse JSON output
+
+step_4_backend_performance_analysis:
+  name: Backend Performance Analysis (Go/Fiber)
+  condition: audit_scope == "full" || "backend" in targeted_components
+  action: |
+    Analyze backend performance:
+
+    1. Code Analysis:
+       - Grep for: synchronous operations in handlers
+       - Flag: Missing goroutines for I/O operations
+       - Check: Context timeouts set
+       - Check: Database connection pooling configured
+
+    2. Endpoint Response Times:
+       - Identify all API endpoints (grep for app.Get, app.Post)
+       - For each endpoint, measure response time:
+         * Run: curl -w "@curl-format.txt" -o /dev/null -s http://localhost:8080/api/endpoint
+         * Record: DNS, Connect, TTFB, Total time
+       - Calculate p50, p95, p99 percentiles
+       - Flag: Endpoints with p95 > 200ms (strict) or > 500ms (standard)
+
+    3. Middleware Performance:
+       - Check for expensive middleware (logging, auth)
+       - Flag: Middleware not optimized for hot path
+
+    4. Memory Profiling:
+       - Check for: Memory leaks (growing heap)
+       - Check for: Excessive allocations
+       - Suggest: sync.Pool for frequently allocated objects
+
+    5. CPU Profiling:
+       - Identify: CPU-intensive operations
+       - Suggest: Optimize hot paths
+       - Suggest: Caching for expensive computations
+
+    6. Concurrency Issues:
+       - Check: goroutine leaks
+       - Check: Unbounded goroutine creation
+       - Suggest: Worker pool pattern
+  output: backend_performance_metrics
+  agent: performance-expert
+  tool_usage:
+    - Grep: Search for performance anti-patterns
+    - Bash: Measure endpoint response times
+    - Read: Analyze handler code
+
+step_5_database_performance_analysis:
+  name: Database Performance Analysis (PostgreSQL)
+  condition: audit_scope == "full" || "database" in targeted_components
+  action: |
+    Analyze database performance:
+
+    1. N+1 Query Detection:
+       - Grep for: loops with database queries
+       - Flag: db.Query|db.First inside for loops
+       - Example anti-pattern:
+         for _, user := range users {
+             db.First(&profile, "user_id = ?", user.ID)
+         }
+       - Suggest: Use Preload or Join
+
+    2. Missing Indexes:
+       - Read all migration files
+       - Extract table schemas
+       - Check for indexes on:
+         * Foreign keys
+         * WHERE clause columns
+         * ORDER BY columns
+         * JOIN columns
+       - Flag: Foreign keys without indexes
+       - Flag: Frequently queried columns without indexes
+
+    3. Slow Query Analysis:
+       - Connect to PostgreSQL
+       - Run: SELECT * FROM pg_stat_statements
+                ORDER BY mean_exec_time DESC LIMIT 20
+       - Flag: Queries with mean_exec_time > 50ms
+       - Analyze: EXPLAIN ANALYZE for slow queries
+       - Suggest: Optimization strategy
+
+    4. Connection Pool Analysis:
+       - Check: GORM connection pool configuration
+       - Verify: MaxIdleConns, MaxOpenConns set appropriately
+       - Monitor: Connection pool utilization
+       - Flag: Pool exhaustion (MaxOpenConns reached)
+
+    5. Query Optimization:
+       - Check for: SELECT *
+       - Suggest: Select only needed columns
+       - Check for: Redundant queries
+       - Check for: Transactions not used for related operations
+
+    6. Cache Hit Rate:
+       - Check for: Query result caching
+       - Measure: Cache hit rate (if cache exists)
+       - Suggest: Cache frequently accessed data
+       - Suggest: Redis for distributed caching
+  output: database_performance_metrics
+  agent: performance-expert
+  tool_usage:
+    - Grep: Search for N+1 queries
+    - Read: Analyze migration files and models
+    - Bash: Connect to PostgreSQL, run performance queries
+
+step_6_frontend_performance_analysis:
+  name: Frontend Performance Analysis (Svelte)
+  condition: audit_scope == "full" || "frontend" in targeted_components
+  action: |
+    Analyze frontend performance:
+
+    1. Bundle Size Analysis:
+       - Run: npm run build
+       - Analyze: .svelte-kit/output size
+       - Check: Gzipped bundle size
+       - Flag: Bundle > 200KB gzipped
+       - Identify: Large dependencies
+       - Suggest: Remove unused dependencies
+
+    2. Code Splitting:
+       - Check: Dynamic imports used
+       - Grep for: import() statements
+       - Check: Route-level code splitting
+       - Flag: No code splitting detected
+       - Suggest: Split by route and component
+
+    3. Lazy Loading:
+       - Check: Images lazy loaded
+       - Grep for: loading="lazy" on images
+       - Flag: Large images loaded eagerly
+       - Check: Components lazy loaded
+       - Suggest: Intersection Observer for below-fold content
+
+    4. Asset Optimization:
+       - Check: Images in modern formats (WebP, AVIF)
+       - Check: Images properly sized
+       - Flag: Large images (> 200KB)
+       - Check: Fonts optimized (woff2)
+       - Check: SVGs optimized
+
+    5. Render Performance:
+       - Check for: Unnecessary reactivity
+       - Flag: Complex $derived computations
+       - Flag: $effect causing re-renders
+       - Suggest: Memoization for expensive computations
+
+    6. Third-Party Scripts:
+       - Identify: External scripts loaded
+       - Check: Scripts loaded async/defer
+       - Flag: Blocking scripts
+       - Measure: Third-party script impact on performance
+  output: frontend_performance_metrics
+  agent: performance-expert
+  tool_usage:
+    - Bash: Run build, analyze bundle size
+    - Grep: Search for performance patterns
+    - Read: Analyze Svelte components
+
+step_7_infrastructure_performance_analysis:
+  name: Infrastructure Performance Analysis
+  condition: audit_scope == "full" || "infrastructure" in targeted_components
+  action: |
+    Analyze infrastructure performance:
+
+    1. HTTP Caching:
+       - Read: nginx.conf
+       - Check: Cache-Control headers configured
+       - Check: ETag headers enabled
+       - Flag: No caching headers
+       - Suggest: Cache static assets for 1 year
+       - Suggest: Cache API responses appropriately
+
+    2. Compression:
+       - Check: gzip enabled in Nginx
+       - Check: Brotli enabled (better compression)
+       - Flag: No compression enabled
+       - Check: Compression level (4-6 recommended)
+
+    3. HTTP/2:
+       - Check: HTTP/2 enabled in Nginx
+       - Flag: Still using HTTP/1.1
+       - Suggest: Enable HTTP/2 for multiplexing
+
+    4. CDN:
+       - Check: CDN configured for static assets
+       - Flag: No CDN usage
+       - Suggest: Use CDN for static assets
+
+    5. Docker Performance:
+       - Check: Docker resources (CPU, memory limits)
+       - Check: Multi-stage builds used
+       - Check: Layer caching optimized
+       - Flag: Inefficient Dockerfile
+
+    6. Network Latency:
+       - Measure: Network round-trip time
+       - Check: Geographic distribution (if relevant)
+       - Suggest: Edge locations for global apps
+  output: infrastructure_performance_metrics
+  agent: performance-expert
+  tool_usage:
+    - Read: Analyze nginx.conf, Dockerfile
+    - Bash: Check Docker stats, network latency
+
+step_8_load_testing:
+  name: Load Testing (Optional)
+  condition: load_testing == true && audit_scope == "full"
+  action: |
+    Perform load testing to identify bottlenecks under load:
+
+    1. Setup Load Testing Tool:
+       - Use: k6, Apache Bench, or wrk
+       - Install if not present
+
+    2. Define Load Test Scenarios:
+       - Light load: 10 concurrent users
+       - Medium load: 50 concurrent users
+       - Heavy load: 100 concurrent users
+       - Stress test: Incrementally increase until failure
+
+    3. Test Critical Endpoints:
+       - Homepage
+       - Authentication
+       - Dashboard
+       - Most-used API endpoints
+
+    4. Run Tests:
+       - Measure: Response times under load
+       - Measure: Throughput (requests/second)
+       - Measure: Error rate
+       - Identify: Performance degradation points
+
+    5. Analyze Results:
+       - Chart: Response time vs. concurrent users
+       - Identify: Bottleneck (CPU, memory, database, network)
+       - Flag: Error rate > 1%
+       - Flag: p95 response time > 500ms under normal load
+
+    6. Capacity Planning:
+       - Determine: Maximum sustainable load
+       - Suggest: Scaling strategy (vertical vs horizontal)
+  output: load_testing_results
+  agent: performance-expert
+  tool_usage:
+    - Bash: Run k6/ab/wrk load tests
+  warning: "Load testing can impact running services - use staging environment"
+
+step_9_bottleneck_identification:
+  name: Identify Performance Bottlenecks
+  action: |
+    Aggregate all performance data and identify bottlenecks:
+
+    1. Categorize Issues by Severity:
+       CRITICAL (Score Impact >= 20):
+       - N+1 queries causing 500ms+ delays
+       - Missing database indexes on frequently queried columns
+       - Blocking JavaScript > 1s
+       - LCP > 4.0s
+
+       HIGH (Score Impact 10-19):
+       - Slow API endpoints (p95 > 500ms)
+       - Bundle size > 500KB
+       - Missing HTTP caching
+       - Database queries > 100ms
+
+       MEDIUM (Score Impact 5-9):
+       - Bundle size 200-500KB
+       - Missing lazy loading
+       - API endpoints p95 200-500ms
+       - No CDN for static assets
+
+       LOW (Score Impact 1-4):
+       - Minor optimizations
+       - Code quality improvements
+       - Best practice violations
+
+    2. Calculate Impact:
+       - Quantify: Performance improvement if fixed
+       - Example: "Adding index reduces query from 200ms to 5ms (97.5% improvement)"
+
+    3. Prioritize by Impact vs Effort:
+       High Impact, Low Effort (DO FIRST):
+       - Add missing database indexes
+       - Enable compression
+       - Implement HTTP caching
+       - Optimize images
+
+       High Impact, High Effort:
+       - Fix N+1 queries
+       - Implement Redis caching
+       - Code splitting
+       - Database query optimization
+
+       Low Impact, Low Effort:
+       - Minor code optimizations
+       - Remove unused dependencies
+
+       Low Impact, High Effort:
+       - Architectural changes (avoid unless necessary)
+  output: bottlenecks_prioritized
+  agent: performance-expert
+
+step_10_auto_optimize:
+  name: Auto-Apply Safe Optimizations
+  condition: auto_optimize == true
+  action: |
+    Automatically apply safe, non-breaking optimizations:
+
+    Auto-applied optimizations:
+    1. Add missing database indexes:
+       - Create migration for indexes on foreign keys
+       - Add indexes on WHERE/ORDER BY columns
+
+    2. Enable HTTP caching in nginx.conf:
+       - Add Cache-Control headers for static assets
+       - Enable ETag
+
+    3. Enable compression in nginx.conf:
+       - Enable gzip
+       - Configure compression level
+
+    4. Optimize images:
+       - Add loading="lazy" to below-fold images
+       - Add width/height attributes
+
+    5. Add async/defer to scripts:
+       - Non-critical scripts loaded async
+
+    For each optimization:
+    1. Apply change using Edit tool
+    2. Log change
+    3. Measure improvement (if possible)
+    4. Mark as auto-optimized in report
+
+    NOT auto-applied (require manual review):
+    - Code refactoring (N+1 queries)
+    - Architecture changes
+    - Major dependency updates
+    - Database schema changes (beyond indexes)
+  output: optimizations_applied
+  agent: performance-expert
+  tool_usage:
+    - Edit: Apply optimizations to files
+    - Write: Create migration files for indexes
+
+step_11_calculate_performance_score:
+  name: Calculate Performance Score
+  action: |
+    Calculate overall performance score (0-100):
+
+    Weighted scoring:
+    1. Web Vitals (30%):
+       - LCP: Good (2.5s) = 100, Poor (4.0s+) = 0
+       - FID: Good (100ms) = 100, Poor (300ms+) = 0
+       - CLS: Good (0.1) = 100, Poor (0.25+) = 0
+       - TTFB: Good (200ms) = 100, Poor (600ms+) = 0
+       - FCP: Good (1.8s) = 100, Poor (3.0s+) = 0
+       - TTI: Good (3.8s) = 100, Poor (7.3s+) = 0
+       Average of 6 metrics * 30%
+
+    2. Backend Performance (25%):
+       - p50 < 50ms = 100, p50 > 200ms = 0
+       - p95 < 200ms = 100, p95 > 1000ms = 0
+       - p99 < 500ms = 100, p99 > 2000ms = 0
+       Average of 3 metrics * 25%
+
+    3. Frontend Performance (25%):
+       - Lighthouse score (0-100)
+       - Bundle size: < 100KB = 100, > 500KB = 0
+       Average of 2 metrics * 25%
+
+    4. Database Performance (20%):
+       - Query time avg < 10ms = 100, > 100ms = 0
+       - No N+1 queries = 100, N+1 detected = 0
+       - Cache hit rate: > 90% = 100, < 50% = 0
+       Average of 3 metrics * 20%
+
+    Total Score = Sum of weighted scores
+
+    Grade:
+    - 90-100: A (Excellent)
+    - 80-89: B (Good)
+    - 70-79: C (Acceptable)
+    - 60-69: D (Needs Improvement)
+    - 0-59: F (Poor)
+  output: performance_score, performance_grade
+  agent: performance-expert
+
+step_12_generate_performance_report:
+  name: Generate Performance Report
+  action: |
+    Generate comprehensive performance audit report:
+
+    ## Executive Summary
+    - Performance Score: X/100 (Grade: A/B/C/D/F)
+    - Web Vitals Status: Pass/Needs Improvement/Fail
+    - Bottlenecks Identified: X (CRITICAL: X, HIGH: X, MEDIUM: X, LOW: X)
+    - Optimizations Applied: X
+    - Manual Optimizations Required: X
+    - Estimated Improvement: X% faster after all optimizations
+
+    ## Performance Score Breakdown
+    - Web Vitals: X/100 (30% weight)
+    - Backend: X/100 (25% weight)
+    - Frontend: X/100 (25% weight)
+    - Database: X/100 (20% weight)
+
+    ## Web Vitals Analysis
+    Table with:
+    - Metric | Target | Actual | Status | Impact
+    - LCP | < 2.5s | Xs | Good/Poor | High
+    - FID | < 100ms | Xms | Good/Poor | High
+    - CLS | < 0.1 | X | Good/Poor | High
+    - TTFB | < 200ms | Xms | Good/Poor | Medium
+    - FCP | < 1.8s | Xs | Good/Poor | Medium
+    - TTI | < 3.8s | Xs | Good/Poor | Medium
+
+    ## Backend Performance
+    - Response times (p50/p95/p99)
+    - Slow endpoints (> threshold)
+    - Concurrency issues
+    - Memory/CPU usage
+
+    ## Frontend Performance
+    - Bundle size
+    - Lighthouse score
+    - Code splitting status
+    - Asset optimization status
+
+    ## Database Performance
+    - N+1 queries detected
+    - Missing indexes
+    - Slow queries (> 50ms)
+    - Connection pool utilization
+    - Cache hit rate
+
+    ## Bottlenecks Identified
+    Prioritized list:
+    1. CRITICAL bottlenecks (fix immediately)
+    2. HIGH bottlenecks (fix within 1 week)
+    3. MEDIUM bottlenecks (fix within 1 month)
+    4. LOW bottlenecks (fix in next quarter)
+
+    ## Optimization Recommendations
+    ### Quick Wins (High Impact, Low Effort)
+    - [ ] Add database index on users.email (200ms → 5ms)
+    - [ ] Enable HTTP caching (50% faster repeat visits)
+    - [ ] Compress static assets (40% smaller transfer size)
+
+    ### Major Improvements (High Impact, High Effort)
+    - [ ] Fix N+1 query in /api/users (500ms → 50ms)
+    - [ ] Implement Redis caching (80% cache hit rate expected)
+    - [ ] Code splitting (200KB → 50KB initial bundle)
+
+    ## Load Testing Results
+    (If performed)
+    - Maximum sustainable load
+    - Performance under load
+    - Scaling recommendations
+
+    ## Next Steps
+    1. Apply auto-optimizations (already done if enabled)
+    2. Manual optimizations (prioritized list)
+    3. Re-run audit after optimizations
+    4. Monitor performance metrics in production
+  output: performance_report.md
+  format: markdown
+  save_to: .specops/reports/performance-audit-{timestamp}.md
+  agent: performance-expert
+
+step_13_check_performance_threshold:
+  name: Check Performance Threshold
+  action: |
+    Determine if performance meets threshold for deployment:
+
+    Strict threshold (production):
+    - Performance score >= 80
+    - All Web Vitals "Good"
+    - No CRITICAL bottlenecks
+    - p95 response time < 200ms
+
+    Standard threshold (development):
+    - Performance score >= 70
+    - Web Vitals not "Poor"
+    - No CRITICAL bottlenecks
+    - p95 response time < 500ms
+
+    Relaxed threshold:
+    - Performance score >= 60
+    - Any performance (warnings only)
+
+    Decision:
+    - If threshold met: ALLOW deployment
+    - If threshold not met: BLOCK deployment (strict/standard)
+                          or WARN (relaxed)
+  output: deployment_decision
+  integration: Used by quality-gate for deployment decisions
+
+step_14_update_performance_metrics:
+  name: Update Performance Metrics
+  action: |
+    Update project performance tracking:
+    1. Update .specops/context/project-summary.md:
+       - Performance score
+       - Last performance audit date
+       - Web Vitals status
+    2. Update .specops/context/architecture-state.md:
+       - Performance characteristics
+       - Known bottlenecks
+    3. Track metrics over time:
+       - Performance score trend
+       - Web Vitals trend
+       - Response time trend
+  output: metrics_updated
+  integration: Updates context files
+
+@success_criteria
+performance_score_minimum: Performance score >= 70/100 (standard threshold)
+web_vitals_passing: All Web Vitals in "Good" or "Needs Improvement" range
+no_critical_bottlenecks: Zero CRITICAL performance bottlenecks
+backend_responsive: p95 response time < 500ms
+bundle_size_acceptable: Bundle size < 200KB gzipped
+database_optimized: No N+1 queries, all foreign keys indexed
+
+@blocking_conditions
+performance_score_too_low:
+  condition: Performance score < 60 AND threshold == "strict"
+  action: BLOCK deployment
+  message: "Performance score too low for production. Optimize before deployment."
+
+web_vitals_poor:
+  condition: Any Web Vital in "Poor" range AND threshold == "strict"
+  action: BLOCK deployment
+  message: "Web Vitals in Poor range. Optimize for better user experience."
+
+critical_bottlenecks:
+  condition: Any CRITICAL bottleneck detected AND threshold == "strict"
+  action: BLOCK deployment
+  message: "Critical performance bottlenecks detected. Fix before production deployment."
+
+slow_backend:
+  condition: p95 > 1000ms AND threshold != "relaxed"
+  action: BLOCK deployment
+  message: "Backend response times too slow. Optimize before deployment."
+
+@error_handling
+application_not_running:
+  action: Cannot measure performance, abort audit
+  message: "Application not running. Start Docker services and try again."
+
+measurement_failure:
+  action: Skip failed measurement, continue with others
+  log: Log measurement failures in report
+
+playwright_not_installed:
+  action: Skip Web Vitals measurement, continue with code analysis
+  message: "Install Playwright for Web Vitals measurement"
+
+load_testing_failure:
+  action: Skip load testing, continue with other checks
+  log: Log load testing errors
+
+@performance
+parallel_execution:
+  step_4_to_7: Run backend, database, frontend, infrastructure analysis in parallel
+  optimization: 60% faster than sequential
+
+caching:
+  lighthouse_results: Cache for 1 hour (same codebase)
+  bundle_analysis: Cache for 1 hour
+
+timeout:
+  total_workflow: 900 seconds (15 minutes with load testing)
+  per_analysis: 180 seconds
+  load_testing: 300 seconds
+
+@integration_with_workflows
+quality_gate:
+  trigger: performance-audit automatically called from quality-gate
+  threshold: standard
+
+dev_story:
+  trigger: Optional performance validation before story completion
+  scope: targeted (only affected components)
+
+ci_cd:
+  trigger: performance-audit on every PR to main/master
+  scope: quick (Web Vitals + critical metrics)
+  block_merge: If performance score < 70
+
+e2e_verification:
+  integration: Web Vitals measured during E2E tests
+  shared_setup: Uses same Playwright installation
+
+@output_format
+
+performance_report_template: |
+  # Performance Audit Report
+
+  **Date:** {timestamp}
+  **Environment:** {environment}
+  **Audit Scope:** {scope}
+  **Performance Score:** {score}/100 ({grade})
+
+  ## 🎯 Executive Summary
+
+  - **Overall Grade:** {grade} ({score}/100)
+  - **Web Vitals Status:** {web_vitals_status}
+  - **Bottlenecks:** {total} (🔴 CRITICAL: {critical}, 🟠 HIGH: {high}, 🟡 MEDIUM: {medium}, ⚪ LOW: {low})
+  - **Optimizations Applied:** {auto_optimizations}
+  - **Estimated Improvement:** {estimated_improvement}% faster
+  - **Deployment Status:** {deployment_allowed ? "✅ ALLOWED" : "❌ BLOCKED"}
+
+  ## 📊 Performance Score Breakdown
+
+  | Component | Score | Weight | Contribution |
+  |---|---|---|---|
+  | Web Vitals | {web_vitals_score}/100 | 30% | {web_vitals_contribution} |
+  | Backend | {backend_score}/100 | 25% | {backend_contribution} |
+  | Frontend | {frontend_score}/100 | 25% | {frontend_contribution} |
+  | Database | {database_score}/100 | 20% | {database_contribution} |
+  | **Total** | **{total_score}/100** | 100% | {total_score} |
+
+  ## ⚡ Web Vitals Analysis
+
+  | Metric | Target | Actual | Status | Impact |
+  |---|---|---|---|---|
+  | LCP (Largest Contentful Paint) | < 2.5s | {lcp}s | {lcp_status} | High |
+  | FID (First Input Delay) | < 100ms | {fid}ms | {fid_status} | High |
+  | CLS (Cumulative Layout Shift) | < 0.1 | {cls} | {cls_status} | High |
+  | TTFB (Time to First Byte) | < 200ms | {ttfb}ms | {ttfb_status} | Medium |
+  | FCP (First Contentful Paint) | < 1.8s | {fcp}s | {fcp_status} | Medium |
+  | TTI (Time to Interactive) | < 3.8s | {tti}s | {tti_status} | Medium |
+
+  {web_vitals_details}
+
+  ## 🖥️ Backend Performance
+
+  **Response Times:**
+  - p50 (median): {p50}ms (target: < 100ms)
+  - p95 (95th percentile): {p95}ms (target: < 200ms)
+  - p99 (99th percentile): {p99}ms (target: < 500ms)
+
+  **Slow Endpoints (p95 > 200ms):**
+  {slow_endpoints_table}
+
+  {backend_details}
+
+  ## 🎨 Frontend Performance
+
+  **Bundle Analysis:**
+  - Total bundle size: {bundle_size}KB (gzipped)
+  - Initial load time: {initial_load}ms
+  - Lighthouse score: {lighthouse_score}/100
+
+  **Lighthouse Breakdown:**
+  - Performance: {lighthouse_performance}/100
+  - Accessibility: {lighthouse_accessibility}/100
+  - Best Practices: {lighthouse_practices}/100
+  - SEO: {lighthouse_seo}/100
+
+  {frontend_details}
+
+  ## 🗄️ Database Performance
+
+  **Query Performance:**
+  - Average query time: {query_time_avg}ms
+  - Slow queries (> 50ms): {slow_queries_count}
+  - N+1 queries detected: {n_plus_one_detected ? "❌ YES" : "✅ NO"}
+  - Cache hit rate: {cache_hit_rate}%
+
+  **Missing Indexes:**
+  {missing_indexes_table}
+
+  {database_details}
+
+  ## 🔥 Bottlenecks Identified
+
+  ### CRITICAL (Fix Immediately)
+  {critical_bottlenecks}
+
+  ### HIGH (Fix Within 1 Week)
+  {high_bottlenecks}
+
+  ### MEDIUM (Fix Within 1 Month)
+  {medium_bottlenecks}
+
+  ### LOW (Fix In Next Quarter)
+  {low_bottlenecks}
+
+  ## 💡 Optimization Recommendations
+
+  ### Quick Wins (High Impact, Low Effort) ⭐
+  {quick_wins}
+
+  ### Major Improvements (High Impact, High Effort)
+  {major_improvements}
+
+  ### Nice to Have (Low Impact, Low Effort)
+  {nice_to_have}
+
+  ## 🔧 Auto-Optimizations Applied
+  {auto_optimizations_list}
+
+  ## 🧪 Load Testing Results
+  {load_testing_results}
+
+  ## 📈 Performance Trends
+  {performance_trends}
+
+  ## ✅ Next Steps
+
+  1. {next_steps}
+
+  ---
+
+  **Next Audit:** {next_audit_date}
+  **Audited By:** performance-expert agent v2.0.0
+
+@performance_targets
+
+web_vitals:
+  lcp_good: 2500  # ms
+  lcp_poor: 4000  # ms
+  fid_good: 100   # ms
+  fid_poor: 300   # ms
+  cls_good: 0.1   # score
+  cls_poor: 0.25  # score
+  ttfb_good: 200  # ms
+  ttfb_poor: 600  # ms
+  fcp_good: 1800  # ms
+  fcp_poor: 3000  # ms
+  tti_good: 3800  # ms
+  tti_poor: 7300  # ms
+
+backend:
+  response_p50_good: 100   # ms
+  response_p50_poor: 200   # ms
+  response_p95_good: 200   # ms
+  response_p95_poor: 500   # ms
+  response_p99_good: 500   # ms
+  response_p99_poor: 1000  # ms
+  throughput_min: 100      # requests/second
+  error_rate_max: 1        # percentage
+
+frontend:
+  bundle_size_good: 100    # KB gzipped
+  bundle_size_poor: 200    # KB gzipped
+  lighthouse_min: 90       # score 0-100
+  initial_load_good: 2000  # ms
+  initial_load_poor: 5000  # ms
+
+database:
+  query_time_good: 10      # ms average
+  query_time_poor: 50      # ms average
+  slow_queries_max: 5      # count
+  cache_hit_rate_min: 80   # percentage
+  connection_pool_max: 80  # percentage utilization
+
+@optimization_priority_matrix
+
+high_impact_low_effort:
+  priority: 1
+  examples:
+    - Add missing database indexes
+    - Enable HTTP caching headers
+    - Enable compression (gzip/brotli)
+    - Optimize images (format, size, lazy loading)
+    - Remove unused dependencies
+  expected_improvement: 20-40%
+  implementation_time: 1-4 hours
+
+high_impact_high_effort:
+  priority: 2
+  examples:
+    - Fix N+1 queries
+    - Implement Redis caching layer
+    - Code splitting and lazy loading
+    - Database query optimization
+    - CDN setup
+  expected_improvement: 40-70%
+  implementation_time: 1-5 days
+
+low_impact_low_effort:
+  priority: 3
+  examples:
+    - Minor code optimizations
+    - Update dependencies (patch versions)
+    - Add async/defer to scripts
+    - Optimize font loading
+  expected_improvement: 5-15%
+  implementation_time: 1-2 hours
+
+low_impact_high_effort:
+  priority: 4
+  examples:
+    - Architectural refactoring
+    - Rewrite components in different framework
+    - Major version upgrades
+  expected_improvement: 10-30%
+  implementation_time: 1+ weeks
+  note: Avoid unless absolutely necessary
+
+@performance_testing_tools
+
+recommended_tools:
+  web_vitals:
+    - Playwright: Real browser measurement
+    - Lighthouse: Comprehensive audit
+    - WebPageTest: Detailed waterfall analysis
+
+  backend:
+    - pprof: Go profiling (CPU, memory, goroutines)
+    - k6: Modern load testing
+    - Apache Bench: Simple load testing
+
+  frontend:
+    - webpack-bundle-analyzer: Bundle analysis
+    - Chrome DevTools: Performance profiling
+    - Lighthouse CI: Continuous performance monitoring
+
+  database:
+    - pg_stat_statements: PostgreSQL query stats
+    - EXPLAIN ANALYZE: Query execution plans
+    - pgBadger: PostgreSQL log analyzer
+
+install_commands:
+  lighthouse: "npm install -g lighthouse"
+  k6: "See https://k6.io/docs/getting-started/installation/"
+  pprof: "Built-in with Go (import _ \"net/http/pprof\")"
+
+@examples
+
+example_critical_bottleneck:
+  severity: "CRITICAL"
+  category: "Database"
+  issue: "N+1 query in GetUsersWithProfiles endpoint"
+  location: "infrastructure/persistence/user_repository.go:123"
+  impact: "500ms response time (400ms in database queries)"
+  current_performance: "500ms p95"
+  target_performance: "50ms p95"
+  expected_improvement: "90% faster (500ms → 50ms)"
+  priority: "High Impact, Medium Effort"
+  optimization: |
+    Replace:
+    for _, user := range users {
+        db.First(&profile, "user_id = ?", user.ID)
+    }
+
+    With:
+    db.Preload("Profile").Find(&users)
+  auto_fixable: false
+  estimated_effort: "2 hours"
+
+example_high_bottleneck:
+  severity: "HIGH"
+  category: "Backend"
+  issue: "Missing database index on users.email"
+  location: "Database table: users"
+  impact: "Full table scan on every login (200ms avg)"
+  current_performance: "200ms query time"
+  target_performance: "5ms query time"
+  expected_improvement: "97.5% faster (200ms → 5ms)"
+  priority: "High Impact, Low Effort"
+  optimization: |
+    CREATE INDEX idx_users_email ON users(email);
+  auto_fixable: true
+  estimated_effort: "5 minutes"
+
+example_medium_bottleneck:
+  severity: "MEDIUM"
+  category: "Frontend"
+  issue: "Large bundle size (350KB gzipped)"
+  location: ".svelte-kit/output/client"
+  impact: "Slow initial page load (4.2s TTI)"
+  current_performance: "350KB bundle, 4.2s TTI"
+  target_performance: "150KB bundle, 2.5s TTI"
+  expected_improvement: "57% smaller bundle, 40% faster TTI"
+  priority: "High Impact, High Effort"
+  optimization: |
+    1. Implement code splitting by route
+    2. Lazy load non-critical components
+    3. Remove unused dependencies (moment.js, etc.)
+  auto_fixable: false
+  estimated_effort: "1 day"
+
+@logging
+audit_logs:
+  - Audit start/end timestamps
+  - Components audited
+  - Performance scores over time
+  - Bottlenecks identified
+  - Optimizations applied
+  - Deployment decisions
+
+metrics_tracked:
+  - Performance score trend
+  - Web Vitals trend (per metric)
+  - Response time percentiles (p50, p95, p99)
+  - Bundle size over time
+  - Database query performance
+  - Cache hit rates
+
+@communication_style
+reporting:
+  - Clear performance indicators (🔴🟠🟡⚪)
+  - Executive summary for stakeholders
+  - Technical details for developers
+  - Quantified impact (ms, %, KB)
+  - Actionable optimization recommendations
+  - Before/after comparisons
+
+alerts:
+  critical: "🚨 CRITICAL: Performance bottleneck causing severe user experience degradation"
+  high: "⚠️ HIGH: Performance issues require attention"
+  medium: "⚡ MEDIUM: Performance improvements recommended"
+  low: "ℹ️ LOW: Minor performance optimizations suggested"
+
+@version_history
+2.0.0: Initial TOON version with performance-expert agent integration
+1.x: Legacy BMAD version (deprecated)
+
+@see_also
+- modules/core/agents/performance-expert.toon - Performance expert agent
+- modules/core/workflows/quality-gate.toon - Quality gate integration
+- modules/core/workflows/security-audit.toon - Security audit workflow
+- modules/core/workflows/e2e-verification.toon - E2E testing (Web Vitals measurement)
+- docs/PERFORMANCE-AUDIT.md - Performance audit documentation
+
+@notes
+Impact:
+- Ensures fast, responsive user experience
+- Reduces bounce rate from slow pages
+- Improves Core Web Vitals (Google ranking factor)
+- Identifies bottlenecks before they reach production
+- Provides clear, actionable optimization roadmap
+- Quantifies performance improvements
+
+Performance Audit Frequency:
+- On every PR to main/master (quick audit)
+- Before every production deployment (full audit)
+- Weekly scheduled audit (recommended)
+- After performance incidents (manual)
+- After major feature releases (manual)
+
+Integration with CI/CD:
+- Add to GitHub Actions / GitLab CI
+- Block merges if performance score < 70
+- Track performance trends over time
+- Alert team on performance regressions
+- Generate performance budgets

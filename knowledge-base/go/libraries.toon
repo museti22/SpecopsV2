@@ -1,0 +1,97 @@
+@toon/knowledge-base
+version: 1.0
+language: go
+category: libraries
+expert: go-expert
+stack: go+svelte+postgresql
+last_updated: 2025-11-18
+
+# Vetted Go Libraries for SpecOps Stack
+
+@library[name=fiber, version=v2.52.0+, category=web_framework, priority=REQUIRED]
+import: github.com/gofiber/fiber/v2
+why: Extremely fast (Fasthttp), Express-like API, rich middleware
+usage: app := fiber.New(); app.Get("/api/users", handler); app.Listen(":3000")
+
+@library[name=gorm, version=v1.25.0+, category=orm, priority=REQUIRED]
+import: gorm.io/gorm
+why: Most popular ORM, auto-migrations, rich query API, Preload/eager loading
+usage: db, _ := gorm.Open(postgres.Open(dsn)); db.AutoMigrate(&User{}); db.Preload("Orders").Find(&users)
+best_practices: Always Preload to avoid N+1; use transactions; add FK indexes; WithContext(ctx)
+
+@library[name=gorm-postgres, version=v1.5.0+, category=database_driver, priority=REQUIRED]
+import: gorm.io/driver/postgres
+why: Official PostgreSQL driver for GORM
+
+@library[name=testify, version=v1.8.0+, category=testing, priority=REQUIRED]
+import: github.com/stretchr/testify
+why: Rich assertions, mocking framework, suite support
+usage: assert.NoError(t, err); mockRepo.On("FindByID", mock.Anything, id).Return(user, nil)
+best_practices: Use require for critical checks; always AssertExpectations on mocks
+
+@library[name=uuid, version=v1.6.0+, category=utility, priority=REQUIRED]
+import: github.com/google/uuid
+why: Google-maintained, RFC 4122 compliant
+usage: id := uuid.New(); parsed, _ := uuid.Parse(str)
+
+@library[name=validator, version=v10.19.0+, category=validation, priority=RECOMMENDED]
+import: github.com/go-playground/validator/v10
+why: Tag-based validation, custom validators, cross-field validation
+usage: type Input struct { Email string `validate:"required,email"` }; validate.Struct(input)
+
+@library[name=godotenv, version=v1.5.1+, category=config, priority=RECOMMENDED]
+import: github.com/joho/godotenv
+why: Load .env files, Twelve-Factor App compatible
+usage: godotenv.Load(); password := os.Getenv("DB_PASSWORD")
+
+@library[name=jwt, version=v5.2.0+, category=security, priority=RECOMMENDED]
+import: github.com/golang-jwt/jwt/v5
+why: Standard JWT library, all signing methods
+usage: token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims); tokenString, _ := token.SignedString(secret)
+best_practices: Use RS256 for production; set expiration; validate algorithm
+
+@library[name=bcrypt, version=stdlib, category=security, priority=REQUIRED]
+import: golang.org/x/crypto/bcrypt
+why: Go extended stdlib, industry standard, adaptive cost
+usage: hash, _ := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost); bcrypt.CompareHashAndPassword(hash, pwd)
+best_practices: cost >= 12 for production; never log hashes
+
+@library[name=slog, version=stdlib-1.21+, category=logging, priority=REQUIRED]
+import: log/slog
+why: Official structured logging, fast, JSON output
+usage: logger.Info("user created", "user_id", id, "email", email)
+best_practices: Structured logging; appropriate levels; context fields; never log secrets
+
+@library[name=cors, version=v2.52.0+, category=middleware, priority=REQUIRED]
+import: github.com/gofiber/fiber/v2/middleware/cors
+why: Built into Fiber, easy config
+usage: app.Use(cors.New(cors.Config{AllowOrigins: "http://localhost:5173"}))
+
+@library[name=migrate, version=v4.17.0+, category=database, priority=RECOMMENDED]
+import: github.com/golang-migrate/migrate/v4
+why: Version-controlled migrations, up/down support, PostgreSQL
+usage: migrate -path migrations -database "postgres://localhost/db" up
+best_practices: Never modify existing migrations; test down; descriptive names
+
+@library[name=resty, version=v2.11.0+, category=http_client, priority=OPTIONAL]
+import: github.com/go-resty/resty/v2
+why: Fluent API, auto retries, JSON marshaling
+usage: client.R().SetHeader("Auth", token).SetBody(data).Post(url)
+
+@avoid[name=gorp, reason=abandoned]
+@avoid[name=gorilla/mux, reason=slower than Fiber]
+@avoid[name=logrus, reason=use slog instead]
+
+@stack_summary
+web_framework: fiber v2.52.0+
+orm: gorm v1.25.0+
+database: gorm/driver/postgres v1.5.0+
+testing: testify v1.8.0+
+validation: validator v10.19.0+
+auth: golang-jwt/jwt v5.2.0+
+password: golang.org/x/crypto/bcrypt
+logging: log/slog
+uuid: google/uuid v1.6.0+
+env: joho/godotenv v1.5.1+
+migrations: golang-migrate/migrate v4.17.0+
+http_client: go-resty/resty v2.11.0+ [optional]

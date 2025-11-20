@@ -1,0 +1,484 @@
+@specops/workflow
+id: context-refresh
+name: context-refresh
+version: 1.1.0
+category: context-management
+description: Refresh and update all project context files (with incremental optimization)
+status: active
+
+# ============================================================================
+# CONTEXT REFRESH WORKFLOW
+# ============================================================================
+# Scans the entire project and updates all context files to reflect the
+# current state. Ensures documentation stays fresh and accurate.
+#
+# WHEN TO USE:
+# - Weekly (prevent staleness)
+# - After completing a feature
+# - After major refactoring
+# - Before sprint planning
+# - When onboarding new developers
+# - When context feels outdated
+#
+# OUTPUTS:
+# - Updated project-summary.md
+# - Updated architecture-state.md
+# - New/updated ADRs
+# - Updated feature context files
+# - Freshness report
+# ============================================================================
+
+@agent
+primary: context-manager
+
+@inputs
+optional:
+  - architecture.md (if exists)
+  - docs/product-brief.md (if exists)
+  - stories/*.md (user stories)
+  - .specops/context/* (existing context files)
+
+@outputs
+required:
+  - .specops/context/project-summary.md
+  - .specops/context/architecture-state.md
+  - .specops/context/refresh-report.md
+optional:
+  - .specops/context/decisions/adr-*.md
+  - .specops/context/features/*-context.md
+
+@prerequisites
+- Project must be initialized (package.json or go.mod exists)
+- Git repository initialized
+- Basic project structure in place
+
+@workflow_steps
+
+step_1_activate_agent:
+  name: Activate context-manager agent
+  action: |
+    Spawn the `context-manager` agent so it can orchestrate the refresh, collect metrics, and write the Markdown artifacts under `.specops/context/`.
+  output: agent_ready
+
+step_2_prepare_context_structure:
+  name: Ensure .specops/context exists
+  action: |
+    Create `.specops/context/` plus the subfolders `decisions/`, `features/`, and `templates/` when they are missing. This mirrors the original verification logic and guarantees later steps can write files.
+  output: context_structure_ready
+
+step_3_detect_scan_mode:
+  name: Detect incremental vs full scan (v1.1.0)
+  action: |
+    1. Read `.specops/context/refresh-report.md` to capture the last refresh timestamp and compute age in days.
+    2. If a git repo exists, run `git diff --name-only HEAD~10..HEAD`, filter relevant extensions (.go, .svelte, .ts, .js, .sql, .toon, .md), and count the changes.
+    3. Set `scan_mode`/`scan_targets`:
+         • `<7 days` and `<10 files` → incremental (🚀 log, expect 15-30s)
+         • otherwise → full (📊 log, expect 2-5 min on large projects)
+    4. Fall back to full scans when git is unavailable or this is the first run.
+  output: scan_mode_selected
+
+step_4_scan_project_metrics:
+  name: Scan files + LOC (cached)
+  action: |
+    • Incremental: scan only `scan_targets`, merge deltas into `.specops/.cache/metrics.json`.
+    • Full: traverse the repo, count files per category (backend/frontend/tests/config), calculate LOC, and store refreshed metrics in the cache.
+  output: project_metrics_collected
+
+step_5_analyze_tech_stack:
+  name: Parse tech stack + versions
+  action: |
+    Inspect `package.json`, `go.mod`, `docker-compose.yml`, and Dockerfiles to capture the backend/frontend/infrastructure versions referenced in the context-summary template.
+  output: stack_profiled
+
+step_6_identify_features:
+  name: Map features and story status
+  action: |
+    Parse `stories/*.md`, group them by feature/epic, and label each as ✅ completed, 🚧 in progress, or ⏳ planned. This dataset is reused for the summary and for feature context regeneration.
+  output: features_mapped
+
+step_7_check_decisions:
+  name: Find undocumented decisions
+  action: |
+    Compare `architecture.md` (when present) and other docs/code with the ADRs inside `.specops/context/decisions/`. Flag database/auth/state/API/deployment decisions that lack ADR coverage so the workflow can create draft ADRs later.
+  output: decision_gaps_identified
+
+step_8_calculate_quality_metrics:
+  name: Compute quality + coverage numbers
+  action: |
+    Run automated coverage commands when available (`go test -cover ./...`, `npm test -- --coverage`) and fall back to 0 when missing. Count tests, derive code-to-test ratio, and compute the quality score (0-100) per the rubric defined in `@quality_score_calculation`.
+  output: quality_metrics_ready
+
+step_9_update_project_summary:
+  name: Write project-summary.md
+  action: |
+    Populate the template with overview, stack, features, architecture decisions, metrics (from steps 4 & 8), active issues, recent changes (`git log --since='7 days ago'`), and next steps. Update the `Last Updated` timestamp.
+  output: project_summary_updated
+
+step_10_update_architecture_state:
+  name: Write architecture-state.md
+  action: |
+    Use `architecture.md` when available (otherwise infer from code) to describe layers, main components, deviations, and technical debt (scan TODO/FIXME/HACK, check for deprecated dependencies, rate debt level). Save the refreshed snapshot.
+  output: architecture_state_updated
+
+step_11_manage_adrs:
+  name: Create/Update ADRs
+  action: |
+    For every undocumented decision detected in step 7, generate a draft ADR (`adr-NNN`) using the template, fill in known facts (decision, date, files, git context), and mark it as DRAFT so humans can complete rationale/alternatives. Save under `.specops/context/decisions/`.
+  output: adrs_generated
+
+step_12_update_feature_contexts:
+  name: Refresh feature context files
+  action: |
+    Iterate over features from step 6, updating existing `features/<feature>-context.md` or creating new ones. Include overview, linked stories, inferred architecture, relevant files, and progress percentages.
+  output: feature_contexts_updated
+
+step_13_scan_active_issues:
+  name: Capture TODO/FIXME/BUG items
+  action: |
+    Search the repository for TODO/FIXME/BUG/XXX markers, group them by file, prioritize (BUG > FIXME > TODO), and surface the list inside `project-summary.md` (and optionally the refresh report).
+  output: issues_logged
+
+step_14_prioritize_next_steps:
+  name: Determine next steps
+  action: |
+    Mix data from planned stories, high-priority issues, technical debt, and incomplete features to produce the top 3-5 "Next Steps" that will be written to `project-summary.md`.
+  output: next_steps_ready
+
+step_15_generate_refresh_report:
+  name: Write refresh-report.md
+  action: |
+    Produce `.specops/context/refresh-report.md` summarizing timestamp, files updated, metrics (LOC, counts, coverage, quality), ADR/feature updates, issues found, previous staleness, and recommendations.
+  output: refresh_report_written
+
+step_16_validate_context_files:
+  name: Validate Markdown + links
+  action: |
+    Lint all generated Markdown, verify internal references, ensure ADR numbering remains sequential, and fix broken links before finishing.
+  output: context_validated
+
+step_17_report_results:
+  name: Output summary to user
+  action: |
+    Display the final summary (✅ project-summary, ✅ architecture-state, ✅ ADR count, ✅ feature contexts, freshness 100%). Highlight warnings for undocumented decisions (⚠️) or high-priority issues (🐛) and point the operator to `.specops/context/refresh-report.md`.
+  output: refresh_reported
+
+@context_structure_initialization
+"""
+If .specops/context/ doesn't exist, create this structure:
+
+.specops/context/
+├── project-summary.md           # Main project state
+├── architecture-state.md        # Architecture snapshot
+├── session-state.md             # Current session (auto-managed)
+├── refresh-report.md            # Last refresh results
+├── decisions/
+│   ├── README.md                # ADR index
+│   └── adr-000-use-adrs.md      # Meta-ADR about using ADRs
+├── features/
+│   └── README.md                # Feature contexts index
+└── templates/
+    ├── project-summary.template.md
+    ├── architecture-state.template.md
+    ├── adr.template.md
+    └── feature-context.template.md
+"""
+
+@loc_calculation
+"""
+Calculate Lines of Code using available tools:
+
+**Option 1: cloc (if installed)**
+```bash
+cloc backend/ frontend/ --json > loc-report.json
+```
+
+**Option 2: Manual count**
+```bash
+# Backend (Go)
+find backend -name '*.go' -not -path '*/vendor/*' | xargs wc -l | tail -1
+
+# Frontend (Svelte/JS/TS)
+find frontend -name '*.svelte' -o -name '*.ts' -o -name '*.js' | xargs wc -l | tail -1
+
+# Tests
+find . -name '*_test.go' -o -name '*.spec.ts' -o -name '*.test.js' | xargs wc -l | tail -1
+```
+
+**Option 3: Git stats**
+```bash
+git ls-files | xargs wc -l
+```
+"""
+
+@test_coverage_calculation
+"""
+Calculate test coverage if testing frameworks are set up:
+
+**Backend (Go):**
+```bash
+go test -cover ./... 2>/dev/null | grep coverage | awk '{print $5}' | sort -u
+```
+
+**Frontend (Vitest/Jest):**
+```bash
+npm test -- --coverage --silent 2>/dev/null | grep "All files" | awk '{print $10}'
+```
+
+If tests aren't set up:
+- Coverage: 0%
+- Note: "No tests found" in report
+"""
+
+@quality_score_calculation
+"""
+Quality Score (0-100) based on:
+
+1. Test Coverage (40 points)
+   - 0-50%: 0-20 points
+   - 50-80%: 20-32 points
+   - 80-100%: 32-40 points
+
+2. Documentation (30 points)
+   - All ADRs documented: 15 points
+   - All features documented: 10 points
+   - README exists: 5 points
+
+3. Code Organization (20 points)
+   - Clear directory structure: 10 points
+   - Separation of concerns: 5 points
+   - No circular dependencies: 5 points
+
+4. Technical Debt (10 points)
+   - Low debt: 10 points
+   - Medium debt: 5 points
+   - High debt: 0 points
+
+Formula:
+Quality Score = Test Points + Doc Points + Org Points + Debt Points
+"""
+
+@critical_rules
+1. **ALWAYS timestamp all updates**
+   - Use ISO 8601 format: YYYY-MM-DD HH:MM
+   - Include timezone if relevant
+
+2. **NEVER delete existing context**
+   - Only update/append
+   - Keep history in git
+
+3. **CREATE draft ADRs, don't guess**
+   - Mark as DRAFT
+   - Request human review
+   - Don't fabricate rationale
+
+4. **VALIDATE before saving**
+   - Check markdown syntax
+   - Verify links work
+   - Ensure references exist
+
+5. **REPORT what changed**
+   - List updated files
+   - Highlight new decisions
+   - Call out critical issues
+
+@error_handling
+"""
+If errors occur:
+
+1. **Project not found**
+   - ERROR: "No project detected. Initialize with /product-brief first."
+   - EXIT workflow
+
+2. **No code files found**
+   - WARN: "No source files found. Project may be empty."
+   - CREATE minimal project-summary.md
+   - CONTINUE
+
+3. **Git not initialized**
+   - WARN: "Git not initialized. Some features unavailable."
+   - SKIP git-based analysis
+   - CONTINUE
+
+4. **Context directory not writable**
+   - ERROR: "Cannot write to .specops/context/. Check permissions."
+   - EXIT workflow
+
+5. **Template files missing**
+   - WARN: "Templates not found. Using built-in templates."
+   - USE inline templates from context-manager agent
+   - CONTINUE
+"""
+
+@performance_optimization
+"""
+For large projects (>100k LOC):
+
+1. **Limit file scanning**
+   - Skip vendor/, node_modules/, .git/
+   - Use .gitignore patterns
+   - Sample large directories
+
+2. **Cache results** ✅ IMPLEMENTED (v1.1.0)
+   - Cache LOC counts between runs
+   - Invalidate on file changes
+   - Store in .specops/.cache/metrics.json
+   - TTL: 7 days or until git changes detected
+
+3. **Incremental updates** ✅ IMPLEMENTED (v1.1.0)
+   - Only scan changed files (via git diff)
+   - Update affected contexts only
+   - Full refresh if > 7 days or > 10 files changed
+   - Savings: 75% faster for typical changes (2min → 30sec)
+
+4. **Parallel processing** ⏳ PLANNED (v1.2.0)
+   - Scan directories in parallel
+   - Count LOC concurrently
+   - Aggregate results
+   - Expected savings: Additional 40% improvement
+
+Implementation Details (v1.1.0):
+- Step 2a: Detects scan mode (incremental vs full)
+- Step 3: Uses scan_mode to optimize file scanning
+- Cache location: .specops/.cache/metrics.json
+- Cache invalidation: git diff or 7-day TTL
+"""
+
+@integration_with_workflows
+"""
+context-refresh integrates with:
+
+1. **dev-story**
+   - Auto-run after story completion
+   - Update feature context
+   - Update project summary
+
+2. **architecture**
+   - Run after architecture created
+   - Generate initial ADRs
+   - Create architecture-state.md
+
+3. **sprint-planning**
+   - Run before sprint starts
+   - Ensure context is fresh
+   - Plan from current state
+
+4. **quality-gate**
+   - Verify context is fresh (<7 days)
+   - Check ADRs documented
+   - Ensure features tracked
+"""
+
+@success_criteria
+"""
+Context refresh is successful when:
+
+1. ✅ project-summary.md accurately reflects current state
+2. ✅ All features have status (✅ 🚧 ⏳)
+3. ✅ Major decisions have ADRs
+4. ✅ Metrics are accurate (LOC, coverage, quality)
+5. ✅ Next steps are clear and actionable
+6. ✅ All context files <7 days old
+7. ✅ No broken references or links
+8. ✅ Refresh report generated
+"""
+
+@example_output
+"""
+🔄 Refreshing project context...
+
+✅ Project scanned
+   - Backend: 45 files, 12,340 LOC
+   - Frontend: 38 files, 8,567 LOC
+   - Tests: 67 files, 4,890 LOC
+   - Total: 150 files, 25,797 LOC
+
+✅ Tech stack identified
+   - Backend: Go 1.25.4 + Fiber 3.0.0-beta.3 + GORM 1.25.12
+   - Frontend: Svelte 5.17.3 + SvelteKit 2.17.3 + Vite 6.0.7
+   - Database: PostgreSQL 17.2
+   - Infrastructure: Docker + Docker Compose
+
+✅ Features analyzed
+   - ✅ User Authentication (2 stories)
+   - ✅ Product Management (3 stories)
+   - 🚧 Order Processing (2/4 stories)
+   - ⏳ Payment Integration (0/3 stories)
+
+✅ Quality metrics calculated
+   - Test Coverage: 85%
+   - Quality Score: 92/100
+   - Technical Debt: Low
+
+⚠️  Found 1 undocumented decision
+   - Created draft ADR-004-state-management.md
+
+✅ Context files updated
+   - project-summary.md (updated)
+   - architecture-state.md (updated)
+   - decisions/adr-004-state-management.md (created - DRAFT)
+   - features/auth-context.md (updated)
+   - features/products-context.md (updated)
+   - features/orders-context.md (updated)
+   - features/payments-context.md (created)
+
+📊 Refresh Report: .specops/context/refresh-report.md
+
+✨ Context refresh complete!
+   Context freshness: 100%
+   Last updated: 2025-11-18 14:30
+
+📋 Next Steps:
+   1. Review and complete ADR-004 (state management decision)
+   2. Continue Order Processing feature (50% complete)
+   3. Fix 3 high-priority TODOs in products module
+"""
+
+@timing
+- Small project (<10k LOC): 30-60 seconds
+- Medium project (10k-50k LOC): 1-2 minutes
+- Large project (50k-100k LOC): 2-5 minutes
+- Very large project (>100k LOC): 5-10 minutes (with optimizations)
+
+@frequency_recommendations
+"""
+Run context-refresh:
+
+- **Minimum:** Weekly
+- **Recommended:** After each feature completion
+- **Ideal:** After each dev-story
+
+Set up git hooks (optional):
+```bash
+# .git/hooks/post-merge
+#!/bin/bash
+# Auto-refresh context after pull/merge
+.specops-v2/workflows/context-refresh
+```
+"""
+
+@version_history
+- v1.1.0 (2025-11-18): Added incremental scan optimization (75% faster for small changes)
+  * NEW: Step 2a - Detect scan mode (incremental vs full)
+  * OPTIMIZED: Step 3 - Scan only changed files when possible
+  * NEW: Metrics caching system (.specops/.cache/metrics.json)
+  * PERFORMANCE: 2 min → 30 sec for typical incremental refresh
+- v1.0.0 (2025-11-18): Initial context-refresh workflow
+
+@see_also
+- Agent: context-manager
+- Workflow: context-load
+- Workflow: dev-story (integrates context-refresh)
+- Template: project-summary.template.md
+- Template: architecture-state.template.md
+
+@notes
+"""
+This workflow solves Problem #3 from IMPROVEMENTS-ROADMAP:
+"Contexto perdido en proyectos grandes"
+
+By automatically maintaining up-to-date context files, we ensure:
+1. Developers can resume work after weeks
+2. New developers can onboard quickly
+3. AI agents never lose context
+4. Project state is always visible
+"""

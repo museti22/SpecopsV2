@@ -1,0 +1,1168 @@
+# Validate Sprint Workflow - SpecOps v2
+# Validate sprint readiness using Definition of Ready (DoR) checklist
+
+@specops/workflow
+version: 1.0.0
+id: validate-sprint
+name: Validate Sprint
+category: planning
+priority: HIGH
+status: stable
+
+@description
+Validate that a sprint is ready to start by checking the Definition of Ready (DoR)
+for the sprint and all its stories. This workflow ensures that before development begins,
+all prerequisites are met to minimize blockers and maximize sprint success probability.
+
+Definition of Ready (DoR) Checks:
+- Sprint-level: Goal defined, duration set, capacity calculated, stories committed
+- Story-level: Acceptance criteria exist, story estimated, context prepared, tech spec created
+- Dependency check: All dependencies identified and unblocked
+- Team readiness: Team understands and commits to sprint
+
+Output: sprints/sprint-XXX-VALIDATION.md with GO/NO-GO decision
+
+@trigger
+event: before_sprint_start
+command: /validate-sprint
+manual: true
+
+@inputs
+
+required:
+  - sprint_number: Sprint number to validate (e.g., "001")
+  - sprints/sprint-XXX.md: Sprint planning document
+
+optional:
+  - stories/epic-XXX/story-XXX-*.md: Story documents
+  - stories/epic-XXX/story-XXX-CONTEXT.md: Story context documents
+  - stories/epic-XXX/story-XXX-TECH-SPEC.md: Story tech spec documents
+
+context:
+  - user_level: beginner|intermediate|expert
+  - validation_strictness: lenient|standard|strict
+
+@outputs
+
+primary:
+  - sprints/sprint-XXX-VALIDATION.md: Validation report with GO/NO-GO decision
+
+artifacts:
+  - Definition of Ready checklist (sprint-level)
+  - Definition of Ready checklist (story-level for each story)
+  - Blockers identified
+  - Issues found with severity
+  - Resolution recommendations
+  - Overall readiness score
+  - GO/NO-GO/CONDITIONAL GO decision
+  - Sign-off section for stakeholders
+
+@expert_integration
+
+experts_available:
+  - guided-mode: Beginner explanations about DoR validation
+  - sm (scrum master): Sprint readiness best practices
+  - pm (product manager): Business value and priority validation
+  - arch-enforcer: Technical readiness validation
+
+consultation_triggers:
+  - guided_mode_active: Explain DoR concept and importance
+  - low_readiness_score: Consult sm for recommendations
+  - technical_blockers: Consult arch-enforcer for resolution
+  - unclear_priorities: Consult pm for clarification
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  description: Detect if user is beginner to activate educational explanations
+  action: |
+    CHECK user experience level
+    IF first time using validate-sprint → SET guided_mode = true
+    IF user explicitly requests guidance → SET guided_mode = true
+
+    OUTPUT guided mode status
+  outputs:
+    - guided_mode_active: boolean
+  error_handling: Default to guided_mode = true if uncertain
+
+step_1_validate_sprint_exists:
+  name: Validate Sprint Planning Document Exists
+  description: Ensure sprint has been planned
+  action: |
+    ASK: "Enter sprint number to validate (e.g., 001):"
+    READ sprint_number
+
+    # Find sprint file
+    SET sprint_filename = "sprints/sprint-{sprint_number.padStart(3, '0')}.md"
+    CHECK if {sprint_filename} exists
+    IF NOT exists → ERROR "Sprint {sprint_number} not found. Run /sprint-planning first."
+
+    READ sprint document
+    EXTRACT:
+      - sprint_goal
+      - sprint_duration_weeks
+      - sprint_start_date
+      - sprint_end_date
+      - team_capacity
+      - committed_points
+      - selected_stories (IDs)
+      - sprint_risks
+
+    DISPLAY:
+    "✅ Sprint {sprint_number}: {sprint_goal}
+     Duration: {sprint_start_date} to {sprint_end_date}
+     Stories: {selected_stories.length}
+     Capacity: {team_capacity} pts | Committed: {committed_points} pts"
+  outputs:
+    - sprint_number: string
+    - sprint_document: object
+    - selected_story_ids: array
+  error_handling: List available sprints if not found
+
+step_2_explain_dor_validation:
+  name: Explain Definition of Ready (If Guided Mode)
+  description: Educational section for beginners
+  condition: guided_mode_active == true
+  action: |
+    CONSULT guided-mode agent with topic "Definition of Ready"
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    📚 DEFINITION OF READY (DoR)
+    ═══════════════════════════════════════════════════════════
+
+    **What is Definition of Ready?**
+    A checklist of conditions that must be met before a sprint
+    or story is ready to start development. It prevents starting
+    work that will get blocked or fail.
+
+    **Why validate readiness?**
+    Without DoR validation:
+    • ❌ Stories get blocked mid-sprint (dependencies missing)
+    • ❌ Developers don't know how to implement (no tech spec)
+    • ❌ Requirements unclear (no acceptance criteria)
+    • ❌ Sprint fails (unrealistic commitment)
+
+    With DoR validation:
+    • ✅ All stories ready to implement (no blockers)
+    • ✅ Clear implementation path (context + tech spec)
+    • ✅ Realistic commitment (capacity validated)
+    • ✅ Higher sprint success rate (80%+ vs 30%)
+
+    **DoR Levels:**
+    - Sprint-level: Overall sprint is ready
+    - Story-level: Each story is ready to implement
+
+    **DoR Checklist (Sprint-Level):**
+    ✅ Sprint goal defined and clear
+    ✅ Sprint duration agreed
+    ✅ Team capacity calculated
+    ✅ Stories committed (within capacity)
+    ✅ Risks identified
+
+    **DoR Checklist (Story-Level):**
+    ✅ Acceptance criteria defined (Given/When/Then)
+    ✅ Story estimated (story points)
+    ✅ Context prepared (affected files, layers)
+    ✅ Tech spec created (implementation approach)
+    ✅ Dependencies identified and unblocked
+
+    **Validation Result:**
+    - ✅ GO: Sprint is ready, start development
+    - ⚠️  CONDITIONAL GO: Minor issues, can start with conditions
+    - 🚨 NO-GO: Critical blockers, address before starting
+
+    ═══════════════════════════════════════════════════════════
+    "
+
+    ASK: "Ready to validate sprint? (yes/no)"
+    READ ready
+    IF ready != yes → EXIT
+  outputs:
+    - user_ready: boolean
+
+step_3_validate_sprint_level_dor:
+  name: Validate Sprint-Level Definition of Ready
+  description: Check sprint-level readiness criteria
+  action: |
+    SET sprint_dor_checks = []
+
+    # Check 1: Sprint goal defined
+    CHECK sprint_goal exists AND length > 10:
+      IF pass:
+        ADD check: {criterion: "Sprint goal defined", status: PASS, severity: HIGH}
+      ELSE:
+        ADD check: {criterion: "Sprint goal defined", status: FAIL, severity: HIGH, issue: "Sprint goal missing or too vague"}
+
+    # Check 2: Sprint duration agreed
+    CHECK sprint_duration_weeks exists AND (1 OR 2):
+      IF pass:
+        ADD check: {criterion: "Sprint duration agreed", status: PASS, severity: HIGH}
+      ELSE:
+        ADD check: {criterion: "Sprint duration agreed", status: FAIL, severity: HIGH, issue: "Sprint duration not set"}
+
+    # Check 3: Team capacity calculated
+    CHECK team_capacity exists AND > 0:
+      IF pass:
+        ADD check: {criterion: "Team capacity calculated", status: PASS, severity: HIGH}
+      ELSE:
+        ADD check: {criterion: "Team capacity calculated", status: FAIL, severity: CRITICAL, issue: "No capacity calculation"}
+
+    # Check 4: Stories committed
+    CHECK selected_stories.length > 0:
+      IF pass:
+        ADD check: {criterion: "Stories selected", status: PASS, severity: CRITICAL}
+      ELSE:
+        ADD check: {criterion: "Stories selected", status: FAIL, severity: CRITICAL, issue: "No stories committed to sprint"}
+
+    # Check 5: Commitment within capacity
+    SET capacity_utilization = committed_points / team_capacity
+    CHECK capacity_utilization <= 1.1:
+      IF pass:
+        ADD check: {criterion: "Commitment within capacity", status: PASS, severity: HIGH}
+      ELSE IF capacity_utilization <= 1.2:
+        ADD check: {criterion: "Commitment within capacity", status: WARN, severity: MEDIUM, issue: "Overcommitted by {((capacity_utilization - 1) * 100).toFixed(0)}%"}
+      ELSE:
+        ADD check: {criterion: "Commitment within capacity", status: FAIL, severity: HIGH, issue: "Severely overcommitted ({((capacity_utilization - 1) * 100).toFixed(0)}% over capacity)"}
+
+    # Check 6: Risks identified
+    CHECK sprint_risks exists AND length >= 0:
+      IF pass:
+        ADD check: {criterion: "Risks identified", status: PASS, severity: MEDIUM}
+        IF sprint_risks.length == 0:
+          ADD warning: "No risks identified. Consider reviewing for potential issues."
+      ELSE:
+        ADD check: {criterion: "Risks identified", status: WARN, severity: LOW, issue: "Risks not documented"}
+
+    CALCULATE sprint_dor_score:
+      total_checks = sprint_dor_checks.length
+      passed_checks = COUNT(check.status == PASS)
+      sprint_dor_score = (passed_checks / total_checks) × 100
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    SPRINT-LEVEL DoR VALIDATION
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each check in sprint_dor_checks:
+      ICON = check.status == PASS ? "✅" : check.status == WARN ? "⚠️" : "❌"
+      DISPLAY: "{ICON} {check.criterion} [{check.severity}]"
+      IF check.issue:
+        DISPLAY: "   Issue: {check.issue}"
+
+    DISPLAY:
+    "
+    Sprint DoR Score: {sprint_dor_score.toFixed(0)}%
+    "
+  outputs:
+    - sprint_dor_checks: array
+    - sprint_dor_score: percentage
+  error_handling: Treat missing data as failures
+
+step_4_validate_story_level_dor:
+  name: Validate Story-Level Definition of Ready (All Stories)
+  description: Check readiness for each story in the sprint
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "Validating each story in the sprint..."
+
+    SET story_dor_results = []
+
+    FOR each story_id in selected_story_ids:
+      SET story_checks = {}
+
+      # Find story file
+      SEARCH for: story-{story_id}-*.md
+      IF NOT found:
+        ADD result: {
+          story_id: story_id,
+          status: FAIL,
+          issue: "Story file not found",
+          severity: CRITICAL
+        }
+        CONTINUE to next story
+
+      READ story document
+      EXTRACT:
+        - story_title
+        - acceptance_criteria
+        - story_points
+        - dependencies
+
+      # Check 1: Acceptance criteria exist
+      CHECK acceptance_criteria exists AND length > 0:
+        IF pass AND contains "Given" AND contains "When" AND contains "Then":
+          SET story_checks.ac = {status: PASS, detail: "{acceptance_criteria.length} criteria"}
+        ELSE IF pass:
+          SET story_checks.ac = {status: WARN, detail: "AC exists but not in Given/When/Then format"}
+        ELSE:
+          SET story_checks.ac = {status: FAIL, detail: "No acceptance criteria"}
+
+      # Check 2: Story estimated
+      CHECK story_points exists AND story_points > 0:
+        IF pass AND story_points <= 13:
+          SET story_checks.estimated = {status: PASS, detail: "{story_points} points"}
+        ELSE IF pass:
+          SET story_checks.estimated = {status: WARN, detail: "{story_points} points (too large, consider splitting)"}
+        ELSE:
+          SET story_checks.estimated = {status: FAIL, detail: "Not estimated"}
+
+      # Check 3: Context exists
+      SEARCH for: story-{story_id}-CONTEXT.md
+      IF found:
+        SET story_checks.context = {status: PASS, detail: "Context available"}
+      ELSE:
+        SET story_checks.context = {status: FAIL, detail: "No context document (run /story-context)"}
+
+      # Check 4: Tech spec exists
+      SEARCH for: story-{story_id}-TECH-SPEC.md
+      IF found:
+        SET story_checks.tech_spec = {status: PASS, detail: "Tech spec available"}
+      ELSE:
+        SET story_checks.tech_spec = {status: FAIL, detail: "No tech spec (run /story-tech-spec)"}
+
+      # Check 5: Dependencies unblocked
+      IF dependencies.length > 0:
+        SET blocked_dependencies = []
+        FOR each dependency in dependencies:
+          CHECK if dependency.id in selected_story_ids:
+            IF NOT in sprint:
+              ADD to blocked_dependencies
+
+        IF blocked_dependencies.length == 0:
+          SET story_checks.dependencies = {status: PASS, detail: "All dependencies in sprint"}
+        ELSE:
+          SET story_checks.dependencies = {status: FAIL, detail: "{blocked_dependencies.length} external dependencies"}
+      ELSE:
+        SET story_checks.dependencies = {status: PASS, detail: "No dependencies"}
+
+      # Calculate story DoR score
+      total_checks = 5
+      passed_checks = COUNT(check.status == PASS in story_checks)
+      story_dor_score = (passed_checks / total_checks) × 100
+
+      # Determine story readiness
+      IF story_dor_score == 100:
+        SET story_status = "✅ READY"
+      ELSE IF story_dor_score >= 80:
+        SET story_status = "⚠️  CONDITIONAL"
+      ELSE:
+        SET story_status = "🚨 NOT READY"
+
+      ADD result: {
+        story_id: story_id,
+        story_title: story_title,
+        checks: story_checks,
+        dor_score: story_dor_score,
+        status: story_status
+      }
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    STORY-LEVEL DoR VALIDATION ({selected_story_ids.length} stories)
+    ═══════════════════════════════════════════════════════════
+
+    | Story | AC | Est | Context | TechSpec | Deps | Score | Ready |
+    |-------|----|----|---------|----------|------|-------|-------|
+    "
+    FOR each result in story_dor_results:
+      ICON_AC = result.checks.ac.status == PASS ? "✅" : result.checks.ac.status == WARN ? "⚠️" : "❌"
+      ICON_EST = result.checks.estimated.status == PASS ? "✅" : result.checks.estimated.status == WARN ? "⚠️" : "❌"
+      ICON_CTX = result.checks.context.status == PASS ? "✅" : "❌"
+      ICON_SPEC = result.checks.tech_spec.status == PASS ? "✅" : "❌"
+      ICON_DEPS = result.checks.dependencies.status == PASS ? "✅" : "❌"
+
+      DISPLAY: "| {result.story_id} | {ICON_AC} | {ICON_EST} | {ICON_CTX} | {ICON_SPEC} | {ICON_DEPS} | {result.dor_score}% | {result.status} |"
+
+    # Calculate overall story DoR score
+    CALCULATE average_story_dor = MEAN(story_dor_results.map(r => r.dor_score))
+
+    DISPLAY:
+    "
+    Average Story DoR Score: {average_story_dor.toFixed(0)}%
+    "
+  outputs:
+    - story_dor_results: array of story validation results
+    - average_story_dor: percentage
+  error_handling: Mark missing stories as critical failures
+
+step_5_identify_blockers:
+  name: Identify Blockers and Issues
+  description: Compile all issues found with severity levels
+  action: |
+    SET blockers = {
+      critical: [],
+      high: [],
+      medium: [],
+      low: []
+    }
+
+    # Sprint-level blockers
+    FOR each check in sprint_dor_checks:
+      IF check.status == FAIL:
+        ADD to blockers[check.severity.toLowerCase()]:
+          type: "Sprint-Level"
+          criterion: check.criterion
+          issue: check.issue
+          resolution: SUGGEST_RESOLUTION(check.criterion)
+
+    # Story-level blockers
+    FOR each story_result in story_dor_results:
+      FOR each check_name in Object.keys(story_result.checks):
+        check = story_result.checks[check_name]
+        IF check.status == FAIL:
+          ADD to blockers[check.severity ? check.severity.toLowerCase() : 'high']:
+            type: "Story-Level"
+            story: story_result.story_id
+            criterion: check_name
+            issue: check.detail
+            resolution: SUGGEST_RESOLUTION(check_name, story_result.story_id)
+
+    FUNCTION SUGGEST_RESOLUTION(criterion, story_id):
+      CASE criterion:
+        "Sprint goal defined":
+          RETURN "Define clear sprint goal (1-2 sentences describing what to achieve)"
+        "Team capacity calculated":
+          RETURN "Calculate team capacity using velocity or estimation"
+        "ac" OR "Acceptance criteria":
+          RETURN "Add Given/When/Then acceptance criteria to story {story_id}"
+        "estimated":
+          RETURN "Estimate story {story_id} using Fibonacci points (1,2,3,5,8,13)"
+        "context":
+          RETURN "Run: /story-context for story {story_id}"
+        "tech_spec":
+          RETURN "Run: /story-tech-spec for story {story_id}"
+        "dependencies":
+          RETURN "Add dependency stories to sprint OR remove dependent story"
+        DEFAULT:
+          RETURN "Review and address this issue before starting sprint"
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    BLOCKERS & ISSUES
+    ═══════════════════════════════════════════════════════════
+    "
+
+    IF blockers.critical.length > 0:
+      DISPLAY:
+      "
+      🚨 CRITICAL BLOCKERS ({blockers.critical.length})
+      "
+      FOR each blocker in blockers.critical:
+        DISPLAY:
+        "• [{blocker.type}] {blocker.criterion}
+           Issue: {blocker.issue}
+           Resolution: {blocker.resolution}
+        "
+
+    IF blockers.high.length > 0:
+      DISPLAY:
+      "
+      ⚠️  HIGH PRIORITY ISSUES ({blockers.high.length})
+      "
+      FOR each issue in blockers.high:
+        DISPLAY:
+        "• [{issue.type}] {issue.criterion}
+           Issue: {issue.issue}
+           Resolution: {issue.resolution}
+        "
+
+    IF blockers.medium.length > 0:
+      DISPLAY:
+      "
+      💡 MEDIUM PRIORITY ISSUES ({blockers.medium.length})
+      "
+      FOR each issue in blockers.medium:
+        DISPLAY: "• [{issue.type}] {issue.criterion}: {issue.issue}"
+
+    IF blockers.critical.length == 0 AND blockers.high.length == 0 AND blockers.medium.length == 0:
+      DISPLAY: "✅ No blockers identified!"
+  outputs:
+    - blockers: object categorized by severity
+  error_handling: Conservative - flag potential issues
+
+step_6_calculate_overall_readiness:
+  name: Calculate Overall Readiness Score
+  description: Combine sprint and story scores for overall assessment
+  action: |
+    # Weighted scoring:
+    # Sprint DoR: 30%
+    # Story DoR: 70% (more critical)
+
+    CALCULATE overall_readiness_score:
+      overall_score = (sprint_dor_score × 0.3) + (average_story_dor × 0.7)
+
+    # Determine readiness status
+    IF overall_score >= 90 AND blockers.critical.length == 0:
+      SET readiness_status = "✅ GO"
+      SET status_description = "Sprint is ready to start"
+      SET recommendation = "Begin development immediately"
+    ELSE IF overall_score >= 70 AND blockers.critical.length == 0:
+      SET readiness_status = "⚠️  CONDITIONAL GO"
+      SET status_description = "Sprint can start with minor issues to address"
+      SET recommendation = "Start with ready stories, address issues in parallel"
+    ELSE:
+      SET readiness_status = "🚨 NO-GO"
+      SET status_description = "Sprint has critical blockers"
+      SET recommendation = "Address all critical and high-priority issues before starting"
+
+    # Consult scrum master for recommendations
+    IF overall_score < 70:
+      CONSULT sm agent with:
+        - sprint_dor_score
+        - average_story_dor
+        - blockers
+        - REQUEST: Recommendations for improving readiness
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    OVERALL READINESS
+    ═══════════════════════════════════════════════════════════
+
+    Sprint DoR Score: {sprint_dor_score.toFixed(0)}% (weight: 30%)
+    Story DoR Score: {average_story_dor.toFixed(0)}% (weight: 70%)
+
+    Overall Readiness Score: {overall_readiness_score.toFixed(0)}%
+
+    Status: {readiness_status}
+    {status_description}
+
+    Recommendation: {recommendation}
+
+    ═══════════════════════════════════════════════════════════
+    "
+  outputs:
+    - overall_readiness_score: percentage
+    - readiness_status: GO|CONDITIONAL_GO|NO_GO
+    - status_description: string
+    - recommendation: string
+  error_handling: Default to NO-GO if calculation fails
+
+step_7_generate_action_plan:
+  name: Generate Action Plan to Address Issues
+  description: Create prioritized action plan for issues found
+  action: |
+    IF blockers.critical.length > 0 OR blockers.high.length > 0:
+      SET action_plan = []
+
+      # Prioritize critical blockers first
+      FOR each blocker in blockers.critical:
+        ADD action:
+          priority: 1
+          type: "CRITICAL"
+          action: blocker.resolution
+          estimated_time: ESTIMATE_TIME(blocker.criterion)
+
+      # Then high priority
+      FOR each issue in blockers.high:
+        ADD action:
+          priority: 2
+          type: "HIGH"
+          action: issue.resolution
+          estimated_time: ESTIMATE_TIME(issue.criterion)
+
+      FUNCTION ESTIMATE_TIME(criterion):
+        CASE criterion:
+          "context": RETURN "15-30 min per story"
+          "tech_spec": RETURN "30-60 min per story"
+          "ac" OR "Acceptance criteria": RETURN "15-30 min per story"
+          "estimated": RETURN "5-10 min per story"
+          DEFAULT: RETURN "30 min"
+
+      # Sort by priority
+      SORT action_plan by priority
+
+      DISPLAY:
+      "
+      ═══════════════════════════════════════════════════════════
+      ACTION PLAN TO ACHIEVE READINESS
+      ═══════════════════════════════════════════════════════════
+      "
+      FOR each action in action_plan:
+        DISPLAY:
+        "{action.priority}. [{action.type}] {action.action}
+            Estimated Time: {action.estimated_time}
+        "
+
+      # Calculate total time to readiness
+      CALCULATE total_time_to_ready = SUM(action.estimated_time)
+
+      DISPLAY:
+      "
+      Total Time to Ready: ~{total_time_to_ready} hours
+      "
+
+      IF total_time_to_ready > 8:
+        WARN: "Significant work needed. Consider postponing sprint start."
+    ELSE:
+      DISPLAY:
+      "
+      ═══════════════════════════════════════════════════════════
+      ✅ NO ACTION NEEDED
+      ═══════════════════════════════════════════════════════════
+
+      Sprint is ready to start immediately!
+      "
+  outputs:
+    - action_plan: array of actions
+    - total_time_to_ready: hours
+  error_handling: Provide conservative time estimates
+
+step_8_create_validation_report:
+  name: Create Validation Report Document
+  description: Generate comprehensive validation report
+  action: |
+    SET validation_filename = "sprints/sprint-{sprint_number.padStart(3, '0')}-VALIDATION.md"
+
+    GENERATE validation report:
+
+    ```markdown
+    # Sprint {sprint_number} Validation Report
+
+    **Sprint:** Sprint {sprint_number} - {sprint_goal}
+    **Validation Date:** {current_date}
+    **Validator:** SpecOps v2 Validate Sprint Workflow
+
+    ---
+
+    ## 📊 Validation Summary
+
+    **Overall Readiness:** {overall_readiness_score.toFixed(0)}%
+
+    **Status:** {readiness_status}
+
+    **Decision:** {status_description}
+
+    **Recommendation:** {recommendation}
+
+    ---
+
+    ## ✅ Definition of Ready - Sprint Level
+
+    {FOR each check in sprint_dor_checks:
+    - [{check.status == PASS ? 'x' : ' '}] {check.criterion} [{check.severity}]
+    {IF check.issue:
+      - ⚠️  Issue: {check.issue}
+    }
+    }
+
+    **Sprint DoR Score:** {sprint_dor_score.toFixed(0)}%
+
+    ---
+
+    ## ✅ Definition of Ready - Story Level
+
+    | Story | Title | AC | Est | Context | TechSpec | Deps | Score | Status |
+    |-------|-------|----|-----|---------|----------|------|-------|--------|
+    {FOR each result in story_dor_results:
+    | {result.story_id} | {result.story_title} | {result.checks.ac.status == PASS ? '✅' : result.checks.ac.status == WARN ? '⚠️' : '❌'} | {result.checks.estimated.status == PASS ? '✅' : '⚠️'} | {result.checks.context.status == PASS ? '✅' : '❌'} | {result.checks.tech_spec.status == PASS ? '✅' : '❌'} | {result.checks.dependencies.status == PASS ? '✅' : '❌'} | {result.dor_score}% | {result.status} |
+    }
+
+    **Average Story DoR Score:** {average_story_dor.toFixed(0)}%
+
+    ---
+
+    ## 🚨 Blockers and Issues
+
+    {IF blockers.critical.length > 0:
+
+    ### Critical Blockers ({blockers.critical.length})
+
+    {FOR each blocker in blockers.critical:
+    #### {blocker.type}: {blocker.criterion}
+
+    **Issue:** {blocker.issue}
+
+    **Resolution:** {blocker.resolution}
+
+    **Estimated Time:** {blocker.estimated_time}
+
+    ---
+    }
+    }
+
+    {IF blockers.high.length > 0:
+
+    ### High Priority Issues ({blockers.high.length})
+
+    {FOR each issue in blockers.high:
+    #### {issue.type}: {issue.criterion}
+
+    **Issue:** {issue.issue}
+
+    **Resolution:** {issue.resolution}
+
+    **Estimated Time:** {issue.estimated_time}
+
+    ---
+    }
+    }
+
+    {IF blockers.medium.length > 0:
+
+    ### Medium Priority Issues ({blockers.medium.length})
+
+    {FOR each issue in blockers.medium:
+    - {issue.type} - {issue.criterion}: {issue.issue}
+    }
+
+    }
+
+    {IF blockers.critical.length == 0 AND blockers.high.length == 0:
+    ✅ **No critical or high-priority blockers identified.**
+    }
+
+    ---
+
+    ## 📋 Action Plan
+
+    {IF action_plan.length > 0:
+
+    To achieve readiness, complete the following actions in order:
+
+    {FOR each action in action_plan:
+    {action.priority}. **[{action.type}]** {action.action}
+       - Estimated Time: {action.estimated_time}
+    }
+
+    **Total Time to Ready:** ~{total_time_to_ready} hours
+
+    {IF total_time_to_ready > 4:
+    ⚠️  **Recommendation:** Consider addressing issues before officially starting sprint.
+    }
+    }
+    {ELSE:
+    ✅ **No actions required.** Sprint is ready to start!
+    }
+
+    ---
+
+    ## 🎯 Validation Result
+
+    **Overall Readiness Score:** {overall_readiness_score.toFixed(0)}%
+
+    **Status:** {readiness_status}
+
+    {IF readiness_status == "✅ GO":
+
+    ### ✅ SPRINT IS READY TO START
+
+    All Definition of Ready criteria are met or nearly met.
+    The sprint can begin immediately.
+
+    **Next Steps:**
+    1. Hold sprint kickoff meeting
+    2. Start development with first story
+    3. Begin daily standups
+    4. Track progress daily
+
+    **Recommended First Story:** {story_dor_results[0].story_id} ({story_dor_results[0].story_title})
+
+    }
+    {ELSE IF readiness_status == "⚠️  CONDITIONAL GO":
+
+    ### ⚠️  CONDITIONAL GO
+
+    Sprint can start with the following conditions:
+
+    {FOR each blocker in blockers.high:
+    - Address: {blocker.criterion}
+    }
+
+    **Strategy:**
+    - Start with stories that are 100% ready
+    - Address issues in parallel
+    - Don't start blocked stories until unblocked
+
+    **Ready Stories (Start These First):**
+    {FOR each result in story_dor_results:
+    {IF result.dor_score == 100:
+    - ✅ {result.story_id}: {result.story_title}
+    }
+    }
+
+    }
+    {ELSE IF readiness_status == "🚨 NO-GO":
+
+    ### 🚨 SPRINT NOT READY
+
+    Critical blockers prevent sprint from starting successfully.
+
+    **Required Actions Before Starting:**
+
+    {FOR each blocker in blockers.critical:
+    - 🚨 {blocker.resolution}
+    }
+
+    {FOR each issue in blockers.high:
+    - ⚠️  {issue.resolution}
+    }
+
+    **Recommendation:** Address all critical and high-priority issues,
+    then run `/validate-sprint` again to revalidate.
+
+    **Estimated Time to Ready:** {total_time_to_ready} hours
+
+    {IF total_time_to_ready > 8:
+    Consider postponing sprint start by 1-2 days to properly prepare.
+    }
+
+    }
+
+    ---
+
+    ## 📈 Scoring Breakdown
+
+    **Sprint-Level DoR:** {sprint_dor_score.toFixed(0)}% (weight: 30%)
+    - Goal Defined: {sprint_dor_checks.find(c => c.criterion.includes('goal')).status}
+    - Duration Set: {sprint_dor_checks.find(c => c.criterion.includes('duration')).status}
+    - Capacity Calculated: {sprint_dor_checks.find(c => c.criterion.includes('capacity')).status}
+    - Stories Selected: {sprint_dor_checks.find(c => c.criterion.includes('Stories')).status}
+    - Risks Identified: {sprint_dor_checks.find(c => c.criterion.includes('Risks')).status}
+
+    **Story-Level DoR:** {average_story_dor.toFixed(0)}% (weight: 70%)
+    - Stories Ready: {story_dor_results.filter(s => s.dor_score == 100).length} / {story_dor_results.length}
+    - Stories Conditional: {story_dor_results.filter(s => s.dor_score >= 80 && s.dor_score < 100).length} / {story_dor_results.length}
+    - Stories Not Ready: {story_dor_results.filter(s => s.dor_score < 80).length} / {story_dor_results.length}
+
+    **Overall Readiness:** {overall_readiness_score.toFixed(0)}%
+
+    ---
+
+    ## 📝 Recommendations
+
+    {IF overall_readiness_score >= 90:
+    ✅ **Excellent readiness!** Sprint is well-prepared.
+    - Maintain this standard for future sprints
+    - Use this as a template for Definition of Ready
+
+    }
+    {ELSE IF overall_readiness_score >= 70:
+    ⚠️  **Good readiness with room for improvement:**
+    - Focus on getting all stories to 100% DoR before next sprint
+    - Run /story-context and /story-tech-spec earlier in planning
+
+    }
+    {ELSE:
+    🚨 **Significant improvements needed:**
+    - Make /story-context and /story-tech-spec mandatory before sprint planning
+    - Allocate time for proper story preparation
+    - Consider Definition of Ready training for team
+
+    }
+
+    ---
+
+    ## ✍️ Sign-Off
+
+    This sprint {readiness_status == '✅ GO' ? 'is ready to proceed' : readiness_status == '⚠️  CONDITIONAL GO' ? 'can proceed with conditions' : 'should not proceed'}.
+
+    - [ ] **Product Owner** approves sprint goal and stories
+    - [ ] **Tech Lead** confirms technical readiness
+    - [ ] **Scrum Master** confirms team capacity and commitment
+    - [ ] **Team** understands stories and commits to sprint
+
+    ---
+
+    _Validation completed: {current_date}_
+    _SpecOps v2 Validate Sprint Workflow_
+    _Overall Readiness: {overall_readiness_score.toFixed(0)}% - {readiness_status}_
+    ```
+
+    WRITE validation report to {validation_filename}
+
+    DISPLAY:
+    "✅ Validation report created: {validation_filename}"
+  outputs:
+    - validation_report_path: string
+  error_handling: Ensure directory exists before writing
+
+step_9_generate_summary:
+  name: Generate Validation Summary
+  description: Display summary with next steps
+  action: |
+    DISPLAY:
+    "
+    ════════════════════════════════════════════════════════════
+    📊 SPRINT {sprint_number} VALIDATION COMPLETE
+    ════════════════════════════════════════════════════════════
+
+    Sprint: {sprint_goal}
+    Duration: {sprint_start_date} to {sprint_end_date}
+    Stories: {selected_story_ids.length}
+
+    ─────────────────────────────────────────────────────────────
+    READINESS SCORES
+    ─────────────────────────────────────────────────────────────
+    Sprint DoR: {sprint_dor_score.toFixed(0)}%
+    Story DoR: {average_story_dor.toFixed(0)}%
+    Overall: {overall_readiness_score.toFixed(0)}%
+
+    ─────────────────────────────────────────────────────────────
+    VALIDATION RESULT
+    ─────────────────────────────────────────────────────────────
+    Status: {readiness_status}
+    {status_description}
+
+    ─────────────────────────────────────────────────────────────
+    BLOCKERS
+    ─────────────────────────────────────────────────────────────
+    Critical: {blockers.critical.length}
+    High: {blockers.high.length}
+    Medium: {blockers.medium.length}
+
+    ─────────────────────────────────────────────────────────────
+    OUTPUT CREATED
+    ─────────────────────────────────────────────────────────────
+    ✅ {validation_filename}
+
+    ─────────────────────────────────────────────────────────────
+    🚀 NEXT STEPS
+    ─────────────────────────────────────────────────────────────
+    "
+
+    IF readiness_status == "✅ GO":
+      DISPLAY:
+      "
+      ✅ SPRINT IS READY TO START!
+
+      1. **Hold Sprint Kickoff:**
+         - Review sprint goal with team
+         - Confirm commitment
+         - Clarify any questions
+
+      2. **Start Development:**
+         Command: /dev-story
+         Recommended first story: {story_dor_results[0].story_id}
+
+      3. **Daily Standups:**
+         - Track progress
+         - Identify blockers early
+         - Update sprint document
+
+      4. **Monitor Progress:**
+         - Update burndown daily
+         - Adjust if needed
+      "
+
+    ELSE IF readiness_status == "⚠️  CONDITIONAL GO":
+      DISPLAY:
+      "
+      ⚠️  SPRINT CAN START WITH CONDITIONS
+
+      1. **Address High-Priority Issues:**
+      "
+      FOR each issue in blockers.high.slice(0, 3):
+        DISPLAY: "   - {issue.resolution}"
+
+      DISPLAY:
+      "
+      2. **Start with Ready Stories:**
+      "
+      FOR each result in story_dor_results.filter(s => s.dor_score == 100).slice(0, 3):
+        DISPLAY: "   - {result.story_id}: {result.story_title}"
+
+      DISPLAY:
+      "
+      3. **Resolve Issues in Parallel:**
+         While implementing ready stories, work on unblocking others
+
+      4. **Revalidate Mid-Sprint:**
+         Check if all issues resolved after 2-3 days
+      "
+
+    ELSE IF readiness_status == "🚨 NO-GO":
+      DISPLAY:
+      "
+      🚨 SPRINT NOT READY - DO NOT START
+
+      **Required Actions (Priority Order):**
+      "
+      counter = 1
+      FOR each blocker in blockers.critical:
+        DISPLAY: "   {counter}. {blocker.resolution} (~{blocker.estimated_time})"
+        counter++
+
+      FOR each issue in blockers.high:
+        DISPLAY: "   {counter}. {issue.resolution} (~{issue.estimated_time})"
+        counter++
+
+      DISPLAY:
+      "
+      **Total Time to Ready:** ~{total_time_to_ready} hours
+
+      **Recommendation:**
+      {IF total_time_to_ready > 8:
+      Postpone sprint start by 1-2 days to properly prepare.
+      }
+      {ELSE:
+      Complete actions today, then revalidate.
+      }
+
+      **After Addressing Issues:**
+      Run /validate-sprint again to revalidate readiness
+      "
+
+    DISPLAY:
+    "
+    ════════════════════════════════════════════════════════════
+    "
+
+    IF guided_mode_active:
+      DISPLAY:
+      "
+      ╔════════════════════════════════════════════════════════╗
+      ║  🎓 BEGINNER TIP: What is Definition of Ready?         ║
+      ╠════════════════════════════════════════════════════════╣
+      ║                                                        ║
+      ║  DoR is like a pre-flight checklist for your sprint.   ║
+      ║                                                        ║
+      ║  Without DoR validation:                               ║
+      ║  • 30% of sprints fail to deliver committed stories    ║
+      ║  • Teams get blocked mid-sprint                        ║
+      ║  • Scope creeps and deadlines slip                     ║
+      ║                                                        ║
+      ║  With DoR validation:                                  ║
+      ║  • 80%+ sprint success rate                            ║
+      ║  • Fewer blockers and delays                           ║
+      ║  • Predictable delivery                                ║
+      ║                                                        ║
+      ║  Make /validate-sprint part of your standard process!  ║
+      ║                                                        ║
+      ╚════════════════════════════════════════════════════════╝
+      "
+  outputs:
+    - summary_displayed: boolean
+
+@success_criteria
+
+validation_complete:
+  - Sprint planning document read
+  - Sprint-level DoR validated
+  - Story-level DoR validated for all stories
+  - Blockers identified and categorized
+  - Overall readiness score calculated
+  - GO/NO-GO/CONDITIONAL GO decision made
+  - Action plan created (if needed)
+  - Validation report generated
+
+validation_quality:
+  - All DoR criteria checked
+  - Issues categorized by severity
+  - Resolution recommendations provided
+  - Time estimates for fixes provided
+  - Clear decision with justification
+
+report_quality:
+  - Validation report follows template
+  - All sections complete
+  - Actionable recommendations provided
+  - Sign-off section included
+
+@error_handling
+
+common_errors:
+  - sprint_not_found:
+      detection: "Sprint file doesn't exist"
+      resolution: "List available sprints, prompt to run /sprint-planning"
+
+  - story_not_found:
+      detection: "Story in sprint not found"
+      resolution: "Mark as critical blocker, recommend creating story"
+
+  - missing_context:
+      detection: "Context document missing for story"
+      resolution: "Mark as high-priority issue, recommend /story-context"
+
+  - missing_tech_spec:
+      detection: "Tech spec missing for story"
+      resolution: "Mark as high-priority issue, recommend /story-tech-spec"
+
+validation_errors:
+  - cannot_calculate_score:
+      detection: "Missing data prevents score calculation"
+      resolution: "Use conservative scoring, mark as NO-GO"
+
+recovery_strategies:
+  - If validation data incomplete → Conservative scoring (assume not ready)
+  - If expert consultation fails → Use standard DoR criteria
+  - If action plan unclear → Recommend manual review
+
+@integration_with_workflows
+
+upstream_workflows:
+  - sprint-planning:
+      output: sprints/sprint-XXX.md
+      usage: Sprint to validate
+
+  - create-stories:
+      output: stories/epic-XXX/story-XXX-*.md
+      usage: Stories to validate
+
+  - story-context:
+      output: stories/epic-XXX/story-XXX-CONTEXT.md
+      usage: Context existence check (DoR criteria)
+
+  - story-tech-spec:
+      output: stories/epic-XXX/story-XXX-TECH-SPEC.md
+      usage: Tech spec existence check (DoR criteria)
+
+downstream_workflows:
+  - dev-story:
+      trigger: After validation GO decision
+      input: Validated sprint with ready stories
+      purpose: Begin implementation
+
+parallel_workflows:
+  - Can validate multiple sprints in parallel (e.g., current + next sprint)
+
+@quality_standards
+
+validation_thoroughness:
+  - All sprint-level DoR criteria checked
+  - All story-level DoR criteria checked for every story
+  - All dependencies validated
+  - All blockers categorized by severity
+
+decision_quality:
+  - GO decision only if overall readiness ≥90% AND no critical blockers
+  - CONDITIONAL GO if readiness 70-90% AND no critical blockers
+  - NO-GO if readiness <70% OR critical blockers exist
+  - Decision must have clear justification
+
+report_quality:
+  - Validation report uses standard template
+  - All sections complete (no placeholders)
+  - Actionable recommendations for each blocker
+  - Clear next steps provided
+
+@metadata
+
+workflow_version: 1.0.0
+specops_version: 2.0.0+
+created: 2025-11-18
+author: SpecOps Team
+category: Planning
+dependencies:
+  - sprint-planning (upstream)
+  - create-stories (upstream)
+  - story-context (upstream, for DoR check)
+  - story-tech-spec (upstream, for DoR check)
+  - dev-story (downstream)
+estimated_duration: 30-60 minutes
+complexity: medium
+user_level: beginner-friendly (guided mode)
+expert_agents_used:
+  - guided-mode
+  - sm (scrum master)
+  - pm (product manager)
+  - arch-enforcer
+
+# End of Validate Sprint Workflow

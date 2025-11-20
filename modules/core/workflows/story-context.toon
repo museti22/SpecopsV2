@@ -1,0 +1,1190 @@
+# Story Context Workflow - SpecOps v2
+# Prepare story-specific context before starting development
+
+@specops/workflow
+version: 1.0.0
+id: story-context
+name: Story Context
+category: planning
+priority: HIGH
+status: stable
+
+@description
+Prepare comprehensive technical context for a user story before starting development.
+This workflow analyzes the story, identifies affected architecture layers, finds related
+existing code, documents data flow, and lists testing requirements.
+
+Running this workflow BEFORE /dev-story saves time by:
+- Identifying all files that need to be created/modified
+- Understanding data flow through the system
+- Documenting architecture patterns to follow
+- Highlighting security and testing considerations
+- Reducing "where do I start?" confusion
+
+Output: stories/epic-XXX/story-XXX-CONTEXT.md
+
+@trigger
+event: before_dev_story
+command: /story-context
+manual: true
+
+@inputs
+
+required:
+  - story_id: ID of the story to prepare context for (e.g., "001")
+  - stories/epic-XXX/story-XXX-[name].md: Story document with acceptance criteria
+
+optional:
+  - architecture.md: Architecture documentation
+  - epics/epic-XXX-[name].md: Parent epic for context
+  - existing codebase files
+
+context:
+  - user_level: beginner|intermediate|expert
+  - architecture_style: clean|hexagonal|layered (default: clean)
+  - tech_stack: go|node|python (default: go for SpecOps)
+
+@outputs
+
+primary:
+  - stories/epic-XXX/story-XXX-CONTEXT.md: Story context document
+
+artifacts:
+  - Affected architecture layers (domain, app, infra, presentation)
+  - Files to create/modify in each layer
+  - Frontend files to create/modify
+  - Data flow diagram
+  - Architecture patterns to follow
+  - Related existing code
+  - Testing requirements by type
+  - Security considerations
+  - Dependencies and integration points
+
+@expert_integration
+
+experts_available:
+  - guided-mode: Beginner explanations and context preparation guidance
+  - arch-enforcer: Validate Clean Architecture layer boundaries
+  - go-expert: Backend file structure and Go patterns
+  - svelte-expert: Frontend file structure and Svelte patterns
+  - postgres-expert: Database schema and migration guidance
+
+consultation_triggers:
+  - guided_mode_active: Explain context preparation process
+  - layer_boundary_unclear: Consult arch-enforcer for correct layer
+  - complex_data_flow: Consult experts for data flow validation
+  - security_sensitive: Flag security considerations (auth, payments, PII)
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  description: Detect if user is beginner to activate educational explanations
+  action: |
+    CHECK user experience level
+    IF first time using story-context → SET guided_mode = true
+    IF user explicitly requests guidance → SET guided_mode = true
+
+    OUTPUT guided mode status
+  outputs:
+    - guided_mode_active: boolean
+  error_handling: Default to guided_mode = true if uncertain
+
+step_1_validate_story_exists:
+  name: Validate Story Document Exists
+  description: Ensure the specified story exists
+  action: |
+    ASK: "Enter story ID (e.g., 001):"
+    READ story_id
+
+    # Find story file
+    SEARCH in stories/ for pattern: story-{story_id}-*.md
+    IF NOT found → ERROR "Story {story_id} not found. Run /create-stories first."
+
+    READ story document
+    EXTRACT:
+      - story_title
+      - user_story (As a/I want/So that)
+      - acceptance_criteria (Given/When/Then)
+      - epic_id
+      - priority
+      - story_points
+      - technical_notes (if exists)
+
+    DISPLAY:
+    "✅ Found: {story_title}
+     Epic: {epic_id}
+     Points: {story_points}
+     Priority: {priority}"
+  outputs:
+    - story_id: string
+    - story_document: object
+    - epic_id: string
+  error_handling: List available stories if not found
+
+step_2_explain_story_context:
+  name: Explain Story Context Concept (If Guided Mode)
+  description: Educational section for beginners
+  condition: guided_mode_active == true
+  action: |
+    CONSULT guided-mode agent with topic "Story Context Preparation"
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    📚 STORY CONTEXT PREPARATION
+    ═══════════════════════════════════════════════════════════
+
+    **What is Story Context?**
+    Before writing code, you need to understand:
+    • Which files to create or modify
+    • How data flows through the system
+    • Which architecture layers are affected
+    • What patterns to follow
+
+    **Why prepare context?**
+    Without context, you waste time:
+    • ❌ \"Where do I put this code?\"
+    • ❌ \"What files already exist for this?\"
+    • ❌ \"How does data flow from frontend to database?\"
+    • ❌ \"What architecture patterns should I use?\"
+
+    With context, you start coding immediately:
+    • ✅ Know exactly which files to create
+    • ✅ Understand data flow end-to-end
+    • ✅ Follow correct architecture patterns
+    • ✅ Remember security and testing needs
+
+    **What this workflow does:**
+    1. Analyzes your story and acceptance criteria
+    2. Identifies affected architecture layers
+    3. Lists files to create/modify
+    4. Documents data flow
+    5. Highlights security and testing needs
+    6. Creates a CONTEXT document for reference
+
+    **Time saved:** 1-2 hours per story (no more \"where to start?\")
+
+    ═══════════════════════════════════════════════════════════
+    "
+
+    ASK: "Ready to prepare context? (yes/no)"
+    READ ready
+    IF ready != yes → EXIT with message "Come back when ready!"
+  outputs:
+    - user_ready: boolean
+
+step_3_read_architecture:
+  name: Read Architecture Documentation
+  description: Load architecture style and patterns
+  action: |
+    IF architecture.md exists:
+      READ architecture.md
+      EXTRACT:
+        - architecture_style (Clean Architecture, Hexagonal, etc.)
+        - layer_structure (4 layers: domain, application, infrastructure, presentation)
+        - patterns (Repository, Dependency Injection, etc.)
+        - tech_stack (Go, Fiber, GORM, Svelte, PostgreSQL)
+
+      DISPLAY: "✅ Loaded architecture: {architecture_style}"
+    ELSE:
+      WARN: "No architecture.md found. Using default Clean Architecture (4 layers)."
+      SET architecture_style = "Clean Architecture"
+      SET layer_structure = ["domain", "application", "infrastructure", "presentation"]
+
+    # Read epic for additional context
+    IF epic_id:
+      READ epics/epic-{epic_id}-*.md
+      EXTRACT epic goal and scope
+      DISPLAY: "✅ Loaded epic context: {epic_goal}"
+  outputs:
+    - architecture_style: string
+    - layer_structure: array
+    - patterns: array
+    - epic_context: object
+  error_handling: Use defaults if architecture.md missing
+
+step_4_identify_affected_layers:
+  name: Identify Affected Architecture Layers
+  description: Determine which Clean Architecture layers this story touches
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "
+      ┌────────────────────────────────────────────────────────┐
+      │ Clean Architecture - 4 Layers                          │
+      ├────────────────────────────────────────────────────────┤
+      │ 1. DOMAIN (Core Business Logic)                        │
+      │    • Entities (User, Expense, etc.)                    │
+      │    • Business rules and validation                     │
+      │    • Domain errors                                     │
+      │                                                        │
+      │ 2. APPLICATION (Use Cases)                             │
+      │    • Use case implementations                          │
+      │    • Application services                              │
+      │    • DTOs and mappers                                  │
+      │                                                        │
+      │ 3. INFRASTRUCTURE (External Systems)                   │
+      │    • Database repositories                             │
+      │    • External APIs                                     │
+      │    • File storage                                      │
+      │    • Database migrations                               │
+      │                                                        │
+      │ 4. PRESENTATION (User Interface)                       │
+      │    • HTTP handlers                                     │
+      │    • Routes                                            │
+      │    • Request/response models                           │
+      │    • Frontend components                               │
+      └────────────────────────────────────────────────────────┘
+      "
+
+    # Analyze story to determine affected layers
+    ANALYZE acceptance_criteria and user_story:
+
+    # Check for domain layer
+    IF story involves new entity OR business rules:
+      SET domain_layer_affected = true
+      IDENTIFY:
+        - New entities to create (e.g., User, Expense)
+        - Existing entities to modify
+        - Validation rules
+        - Business logic
+
+    # Check for application layer
+    IF story involves use case OR service:
+      SET application_layer_affected = true
+      IDENTIFY:
+        - Use cases (e.g., RegisterUser, CreateExpense)
+        - Services needed
+        - DTOs for data transfer
+
+    # Check for infrastructure layer
+    IF story involves database OR external systems:
+      SET infrastructure_layer_affected = true
+      IDENTIFY:
+        - Repositories (e.g., UserRepository)
+        - Database migrations
+        - External API integrations
+
+    # Check for presentation layer (always affected for user-facing features)
+    IF story involves user interaction:
+      SET presentation_layer_affected = true
+      IDENTIFY:
+        - Backend: HTTP handlers, routes
+        - Frontend: Pages, components, forms
+
+    # Consult arch-enforcer to validate layer identification
+    CONSULT arch-enforcer with:
+      - story_description
+      - identified_layers
+      - REQUEST: Validate layer boundaries and suggest files
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    AFFECTED LAYERS
+    ═══════════════════════════════════════════════════════════
+    {FOR each layer in [domain, application, infrastructure, presentation]:
+      IF layer_affected:
+        ✅ {layer.toUpperCase()}
+      ELSE:
+        ⬜ {layer.toUpperCase()}
+    }
+    ═══════════════════════════════════════════════════════════
+    "
+  outputs:
+    - affected_layers: object with layer details
+  error_handling: Default to all layers if uncertain
+
+step_5_identify_files_to_create_modify:
+  name: Identify Files to Create and Modify
+  description: List specific files in each affected layer
+  action: |
+    SET files_to_create = []
+    SET files_to_modify = []
+
+    # DOMAIN LAYER FILES
+    IF domain_layer_affected:
+      CONSULT go-expert with:
+        - story context
+        - REQUEST: Suggest domain layer files
+
+      FOR each entity identified:
+        SUGGEST file: internal/domain/{entity_name}.go
+        CHECK if file exists:
+          IF exists → ADD to files_to_modify
+          ELSE → ADD to files_to_create
+
+      # Always check domain errors
+      CHECK internal/domain/errors.go exists:
+        IF new errors needed → ADD to files_to_modify
+
+    # APPLICATION LAYER FILES
+    IF application_layer_affected:
+      FOR each use_case identified:
+        SUGGEST file: internal/application/{use_case_name}.go
+        ADD to files_to_create
+
+      # Check for DTOs
+      IF DTOs needed:
+        SUGGEST file: internal/application/dto/{entity_name}_dto.go
+        ADD to files_to_create
+
+    # INFRASTRUCTURE LAYER FILES
+    IF infrastructure_layer_affected:
+      # Repositories
+      FOR each repository identified:
+        CONSULT postgres-expert with:
+          - entity structure
+          - REQUEST: Suggest repository implementation
+
+        SUGGEST file: internal/infrastructure/persistence/{entity_name}_repository.go
+        ADD to files_to_create
+
+      # Database migrations
+      IF database changes needed:
+        GENERATE migration number = current_timestamp
+        SUGGEST file: migrations/{migration_number}_{description}.sql
+        ADD to files_to_create
+
+      # Check database connection
+      CHECK internal/infrastructure/database/connection.go exists:
+        IF new configuration needed → ADD to files_to_modify
+
+    # PRESENTATION LAYER FILES
+    IF presentation_layer_affected:
+      # Backend handlers
+      FOR each endpoint identified:
+        SUGGEST file: internal/presentation/handlers/{feature}_handler.go
+        CHECK if exists → files_to_modify ELSE files_to_create
+
+      # Routes
+      CHECK internal/presentation/routes/routes.go:
+        ADD to files_to_modify (new routes needed)
+
+      # Frontend files
+      CONSULT svelte-expert with:
+        - story context
+        - REQUEST: Suggest Svelte file structure
+
+      FOR each page identified:
+        SUGGEST file: frontend/src/routes/{page}/+page.svelte
+        ADD to files_to_create
+
+      FOR each component identified:
+        SUGGEST file: frontend/src/lib/components/{Component}.svelte
+        ADD to files_to_create
+
+      # API client
+      IF new API endpoints:
+        CHECK frontend/src/lib/api/{feature}.js exists:
+          IF exists → ADD to files_to_modify
+          ELSE → ADD to files_to_create
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    FILES TO CREATE
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each file in files_to_create:
+      DISPLAY: "📄 {file.layer}: {file.path}"
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    FILES TO MODIFY
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each file in files_to_modify:
+      DISPLAY: "✏️  {file.layer}: {file.path}"
+  outputs:
+    - files_to_create: array
+    - files_to_modify: array
+  error_handling: Conservative - suggest more files rather than fewer
+
+step_6_document_data_flow:
+  name: Document Data Flow
+  description: Create ASCII diagram showing data flow through system
+  action: |
+    IF guided_mode_active:
+      DISPLAY:
+      "Data flow shows how data moves from user input to database:
+       Frontend → Handler → Use Case → Repository → Database"
+
+    # Build data flow based on story type
+    ANALYZE story:
+      IF involves form submission:
+        SET flow_type = "create" or "update"
+      ELSE IF involves data retrieval:
+        SET flow_type = "read"
+      ELSE IF involves deletion:
+        SET flow_type = "delete"
+
+    # Generate data flow diagram
+    GENERATE data_flow_ascii:
+
+    EXAMPLE for "User Registration" story:
+    ```
+    User (Frontend)
+        ↓ Fills registration form
+    RegisterForm.svelte
+        ↓ POST /api/auth/register { email, password, name }
+    auth_handler.go (Presentation)
+        ↓ RegisterUser(dto)
+    register_user.go (Application Use Case)
+        ↓ Validate email, hash password
+    user.go (Domain Entity)
+        ↓ NewUser()
+    user_repository.go (Infrastructure)
+        ↓ Save(user)
+    PostgreSQL Database
+        ↓ INSERT INTO users
+    SUCCESS Response
+        ↓ 201 Created { id, email, name }
+    Frontend
+        ↓ Redirect to /dashboard
+    ```
+
+    # Consult experts to validate flow
+    CONSULT go-expert, svelte-expert, postgres-expert:
+      REQUEST: Validate data flow accuracy
+
+    DISPLAY data flow diagram
+  outputs:
+    - data_flow_diagram: string (ASCII)
+  error_handling: Provide generic flow if story type unclear
+
+step_7_list_architecture_patterns:
+  name: List Architecture Patterns to Follow
+  description: Document which patterns apply to this story
+  action: |
+    SET patterns_to_use = []
+
+    # Core Clean Architecture patterns (always)
+    ADD pattern: "Clean Architecture (4 layers: domain, app, infra, presentation)"
+    ADD pattern: "Dependency Injection (interfaces, not concrete implementations)"
+
+    # Repository pattern (if database involved)
+    IF infrastructure_layer_affected AND database_involved:
+      ADD pattern: "Repository Pattern (abstract data access)"
+      EXAMPLE: "UserRepository interface in domain, implementation in infrastructure"
+
+    # Use Case pattern (if application layer involved)
+    IF application_layer_affected:
+      ADD pattern: "Use Case Pattern (single responsibility per use case)"
+      EXAMPLE: "RegisterUser use case handles only user registration"
+
+    # DTO pattern (if data transformation needed)
+    IF data_transfer_between_layers:
+      ADD pattern: "DTO Pattern (Data Transfer Objects for layer boundaries)"
+      EXAMPLE: "RegisterUserDTO for request, UserResponseDTO for response"
+
+    # Factory pattern (if entity creation complex)
+    IF complex_entity_creation:
+      ADD pattern: "Factory Pattern (NewUser() constructor with validation)"
+
+    # Validator pattern (if validation needed)
+    IF validation_rules:
+      ADD pattern: "Validator Pattern (Validate() method on entities)"
+
+    CONSULT arch-enforcer:
+      REQUEST: Validate pattern selection and suggest additional patterns
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    ARCHITECTURE PATTERNS TO FOLLOW
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each pattern in patterns_to_use:
+      DISPLAY: "• {pattern.name}
+                 Example: {pattern.example}"
+  outputs:
+    - architecture_patterns: array
+  error_handling: Include core patterns by default
+
+step_8_identify_related_code:
+  name: Identify Related Existing Code
+  description: Find existing code that can be referenced or reused
+  action: |
+    SEARCH codebase for related files:
+
+    # Find similar entities
+    SEARCH internal/domain/ for similar entity files
+
+    # Find similar use cases
+    SEARCH internal/application/ for similar use cases
+
+    # Find similar handlers
+    SEARCH internal/presentation/handlers/ for similar handlers
+
+    # Find similar components
+    SEARCH frontend/src/lib/components/ for similar components
+
+    # Infrastructure setup files (always relevant)
+    ADD: internal/infrastructure/database/connection.go
+    ADD: cmd/api/main.go
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    RELATED EXISTING CODE (For Reference)
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each related_file:
+      DISPLAY: "📖 {related_file.path}
+                 Why: {related_file.relevance}"
+  outputs:
+    - related_code: array
+  error_handling: Return empty array if no related code found
+
+step_9_define_testing_requirements:
+  name: Define Testing Requirements
+  description: Specify tests needed for each layer
+  action: |
+    SET testing_requirements = {
+      unit_tests: [],
+      integration_tests: [],
+      e2e_tests: []
+    }
+
+    # UNIT TESTS (Domain + Application layers)
+    IF domain_layer_affected:
+      FOR each entity:
+        ADD unit_test: "Test {entity} validation (invalid data returns errors)"
+        ADD unit_test: "Test {entity} business rules"
+
+      EXAMPLE: "TestUser_Validate_InvalidEmail"
+
+    IF application_layer_affected:
+      FOR each use_case:
+        ADD unit_test: "Test {use_case} happy path"
+        ADD unit_test: "Test {use_case} error cases"
+
+      EXAMPLE: "TestRegisterUser_Success"
+      EXAMPLE: "TestRegisterUser_DuplicateEmail"
+
+    # INTEGRATION TESTS (Infrastructure layer)
+    IF infrastructure_layer_affected:
+      FOR each repository:
+        ADD integration_test: "Test {repository} CRUD operations with real database"
+
+      EXAMPLE: "TestUserRepository_Save"
+      EXAMPLE: "TestUserRepository_FindByEmail"
+
+      FOR each endpoint:
+        ADD integration_test: "Test {endpoint} with database"
+
+      EXAMPLE: "TestRegisterEndpoint_WithDatabase"
+
+    # E2E TESTS (Full user flow)
+    IF presentation_layer_affected:
+      FOR each user_flow:
+        ADD e2e_test: "Test complete {flow} from frontend to database"
+
+      EXAMPLE: "TestUserRegistrationFlow_E2E (fill form → submit → verify in DB → verify redirect)"
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    TESTING REQUIREMENTS
+    ═══════════════════════════════════════════════════════════
+
+    📦 UNIT TESTS (Domain + Application)
+    "
+    FOR each test in unit_tests:
+      DISPLAY: "• {test}"
+
+    DISPLAY:
+    "
+    🔗 INTEGRATION TESTS (Infrastructure + Endpoints)
+    "
+    FOR each test in integration_tests:
+      DISPLAY: "• {test}"
+
+    DISPLAY:
+    "
+    🌐 E2E TESTS (Full User Flow)
+    "
+    FOR each test in e2e_tests:
+      DISPLAY: "• {test}"
+
+    DISPLAY:
+    "
+    Target Coverage: >80% for unit tests
+    "
+  outputs:
+    - testing_requirements: object
+  error_handling: Provide basic test requirements if detailed analysis fails
+
+step_10_identify_security_considerations:
+  name: Identify Security Considerations
+  description: Flag security-sensitive aspects of the story
+  action: |
+    SET security_considerations = []
+
+    # Analyze for common security concerns
+    ANALYZE story and acceptance_criteria:
+
+    # Authentication/Authorization
+    IF involves user authentication OR login OR password:
+      ADD security:
+        concern: "Password Security"
+        requirement: "Hash passwords with bcrypt (cost 12 minimum)"
+        severity: CRITICAL
+
+      ADD security:
+        concern: "Authentication Required"
+        requirement: "Protect endpoints with JWT or session authentication"
+        severity: HIGH
+
+    # Input Validation
+    IF involves user input:
+      ADD security:
+        concern: "Input Validation"
+        requirement: "Validate and sanitize all user inputs (SQL injection, XSS)"
+        severity: HIGH
+
+    # Rate Limiting
+    IF involves sensitive operations (login, registration, password reset):
+      ADD security:
+        concern: "Rate Limiting"
+        requirement: "Implement rate limiting (e.g., 5 requests/minute)"
+        severity: MEDIUM
+
+    # HTTPS
+    IF involves sensitive data:
+      ADD security:
+        concern: "HTTPS Only"
+        requirement: "Ensure all endpoints use HTTPS in production"
+        severity: HIGH
+
+    # PII/Sensitive Data
+    IF involves personal data OR payment info:
+      ADD security:
+        concern: "Sensitive Data Handling"
+        requirement: "Encrypt sensitive data at rest and in transit"
+        severity: CRITICAL
+
+      ADD security:
+        concern: "Security Audit Required"
+        requirement: "Run /security-audit before deployment"
+        severity: CRITICAL
+
+    # CSRF
+    IF involves state-changing POST/PUT/DELETE:
+      ADD security:
+        concern: "CSRF Protection"
+        requirement: "Implement CSRF tokens for state-changing operations"
+        severity: MEDIUM
+
+    # Error Messages
+    ADD security:
+      concern: "Error Messages"
+      requirement: "Don't leak sensitive info in error messages"
+      severity: MEDIUM
+
+    DISPLAY:
+    "
+    ═══════════════════════════════════════════════════════════
+    🔒 SECURITY CONSIDERATIONS
+    ═══════════════════════════════════════════════════════════
+    "
+    FOR each security in security_considerations:
+      ICON = security.severity == CRITICAL ? "🚨" : security.severity == HIGH ? "⚠️" : "💡"
+      DISPLAY: "{ICON} [{security.severity}] {security.concern}
+                Requirement: {security.requirement}
+      "
+
+    IF security_considerations.length == 0:
+      DISPLAY: "✅ No critical security considerations identified"
+  outputs:
+    - security_considerations: array
+  error_handling: Err on side of caution - flag potential security issues
+
+step_11_create_context_document:
+  name: Create Story Context Document
+  description: Generate comprehensive context document
+  action: |
+    SET context_filename = "stories/epic-{epic_id}/story-{story_id}-CONTEXT.md"
+
+    GENERATE context document:
+
+    ```markdown
+    # Story Context: {story_title}
+
+    **Story:** story-{story_id}-{story_name}.md
+    **Epic:** epic-{epic_id}
+    **Generated:** {current_date}
+    **Architecture:** {architecture_style}
+
+    ---
+
+    ## 📋 Story Summary
+
+    {user_story}
+
+    **Priority:** {priority}
+    **Story Points:** {story_points}
+
+    ---
+
+    ## 🏗️ Affected Architecture Layers
+
+    {FOR each layer in affected_layers:
+
+    ### {layer.toUpperCase()} Layer
+
+    **Files to Create:**
+    {FOR each file in layer.files_to_create:
+    - `{file.path}` - {file.purpose}
+    }
+
+    {IF layer.files_to_modify.length > 0:
+    **Files to Modify:**
+    {FOR each file in layer.files_to_modify:
+    - `{file.path}` - {file.changes_needed}
+    }
+    }
+
+    }
+
+    ---
+
+    ## 🎨 Frontend Files
+
+    {IF frontend_files.length > 0:
+
+    **Pages:**
+    {FOR each page in frontend_pages:
+    - `{page.path}` - {page.purpose}
+    }
+
+    **Components:**
+    {FOR each component in frontend_components:
+    - `{component.path}` - {component.purpose}
+    }
+
+    **API Client:**
+    {FOR each api_file in api_files:
+    - `{api_file.path}` - {api_file.endpoints}
+    }
+
+    }
+    {ELSE:
+    No frontend changes required for this story.
+    }
+
+    ---
+
+    ## 🔄 Data Flow
+
+    ```
+    {data_flow_diagram}
+    ```
+
+    ---
+
+    ## 🏛️ Architecture Patterns to Follow
+
+    {FOR each pattern in architecture_patterns:
+    ### {pattern.name}
+
+    {pattern.description}
+
+    **Example for this story:**
+    ```
+    {pattern.example}
+    ```
+
+    }
+
+    ---
+
+    ## 📖 Related Existing Code
+
+    Reference these files for patterns and structure:
+
+    {FOR each related_file in related_code:
+    - `{related_file.path}`
+      - Why: {related_file.relevance}
+    }
+
+    ---
+
+    ## 🧪 Testing Requirements
+
+    ### Unit Tests
+
+    {FOR each test in testing_requirements.unit_tests:
+    - {test}
+    }
+
+    **Files:** `{entity}_test.go`, `{use_case}_test.go`
+
+    ### Integration Tests
+
+    {FOR each test in testing_requirements.integration_tests:
+    - {test}
+    }
+
+    **Files:** `{handler}_integration_test.go`, `{repository}_integration_test.go`
+
+    ### E2E Tests
+
+    {FOR each test in testing_requirements.e2e_tests:
+    - {test}
+    }
+
+    **Tool:** Playwright (frontend/tests/e2e/)
+
+    **Target Coverage:** >80% for unit tests
+
+    ---
+
+    ## 🔒 Security Considerations
+
+    {IF security_considerations.length > 0:
+    {FOR each security in security_considerations:
+    ### {security.severity}: {security.concern}
+
+    **Requirement:** {security.requirement}
+
+    }
+
+    {IF has_critical_security:
+    **⚠️  IMPORTANT:** This story is security-sensitive.
+    - Run `/security-audit` after implementation
+    - Have security expert review code
+    - Test authentication/authorization thoroughly
+    }
+    }
+    {ELSE:
+    No critical security considerations identified.
+    }
+
+    ---
+
+    ## 📦 Dependencies
+
+    {IF story.dependencies.length > 0:
+    **This story depends on:**
+    {FOR each dep in story.dependencies:
+    - Story {dep.id}: {dep.description}
+    }
+
+    **⚠️  Complete dependencies before starting this story.**
+    }
+    {ELSE:
+    No dependencies. Ready to implement.
+    }
+
+    ---
+
+    ## 🚀 Implementation Checklist
+
+    Use this checklist when implementing (details in tech spec):
+
+    ### Backend
+    - [ ] Create domain entities
+    - [ ] Create application use cases
+    - [ ] Create infrastructure repositories
+    - [ ] Create database migration
+    - [ ] Create HTTP handlers
+    - [ ] Add routes
+    - [ ] Write unit tests
+    - [ ] Write integration tests
+
+    ### Frontend
+    - [ ] Create page components
+    - [ ] Create UI components
+    - [ ] Create API client functions
+    - [ ] Add form validation
+    - [ ] Write E2E tests
+
+    ### Quality
+    - [ ] Run `/quality-gate` (linting, type check)
+    - [ ] Run `/e2e-verification`
+    {IF security_sensitive:
+    - [ ] Run `/security-audit`
+    }
+    - [ ] Run `/code-review`
+
+    ---
+
+    ## 💡 Next Steps
+
+    1. **Review this context** to understand the full scope
+
+    2. **Create Tech Spec** (recommended):
+       ```
+       /story-tech-spec
+       ```
+       Tech spec will document exact implementation details (data structures, API contracts, step-by-step approach)
+
+    3. **Start Implementation**:
+       ```
+       /dev-story
+       ```
+       With context prepared, /dev-story will be much faster!
+
+    ---
+
+    _Context prepared: {current_date}_
+    _SpecOps v2 Story Context Workflow_
+    ```
+
+    WRITE context document to {context_filename}
+
+    DISPLAY:
+    "✅ Context document created: {context_filename}"
+  outputs:
+    - context_document_path: string
+  error_handling: Ensure directory exists before writing
+
+step_12_generate_summary:
+  name: Generate Story Context Summary
+  description: Display summary with next steps
+  action: |
+    DISPLAY:
+    "
+    ════════════════════════════════════════════════════════════
+    ✅ STORY CONTEXT PREPARED!
+    ════════════════════════════════════════════════════════════
+
+    📋 Story: {story_id} - {story_title}
+    📁 Epic: {epic_id}
+    📄 Context: {context_filename}
+
+    ─────────────────────────────────────────────────────────────
+    AFFECTED LAYERS
+    ─────────────────────────────────────────────────────────────
+    "
+    FOR each layer in affected_layers:
+      IF layer.affected:
+        DISPLAY: "✅ {layer.name}: {layer.files_to_create.length} new, {layer.files_to_modify.length} modified"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    FILES TO CREATE ({files_to_create.length})
+    ─────────────────────────────────────────────────────────────
+    "
+    FOR each file in files_to_create.slice(0, 5):
+      DISPLAY: "📄 {file.path}"
+
+    IF files_to_create.length > 5:
+      DISPLAY: "... and {files_to_create.length - 5} more (see context document)"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    TESTING REQUIREMENTS
+    ─────────────────────────────────────────────────────────────
+    • Unit Tests: {testing_requirements.unit_tests.length}
+    • Integration Tests: {testing_requirements.integration_tests.length}
+    • E2E Tests: {testing_requirements.e2e_tests.length}
+
+    Target Coverage: >80%
+
+    ─────────────────────────────────────────────────────────────
+    SECURITY
+    ─────────────────────────────────────────────────────────────
+    "
+    IF security_considerations.length > 0:
+      FOR each security in security_considerations:
+        IF security.severity == CRITICAL OR security.severity == HIGH:
+          DISPLAY: "{security.severity == CRITICAL ? '🚨' : '⚠️'} {security.concern}"
+
+      IF has_critical_security:
+        DISPLAY: "
+        ⚠️  SECURITY-SENSITIVE STORY
+        Run /security-audit after implementation
+        "
+    ELSE:
+      DISPLAY: "✅ No critical security concerns"
+
+    DISPLAY:
+    "
+    ─────────────────────────────────────────────────────────────
+    OUTPUT CREATED
+    ─────────────────────────────────────────────────────────────
+    ✅ {context_filename}
+
+    ─────────────────────────────────────────────────────────────
+    🚀 NEXT STEPS
+    ─────────────────────────────────────────────────────────────
+
+    1. **Create Technical Specification** (RECOMMENDED NEXT)
+       Command: /story-tech-spec
+       For: story-{story_id}
+       Why: Document exact implementation approach, data structures, API contracts
+
+    2. **Start Implementation** (After tech spec)
+       Command: /dev-story
+       For: story-{story_id}
+       Why: Implement the story (much faster with context + tech spec!)
+
+    ─────────────────────────────────────────────────────────────
+    💡 TIP
+    ─────────────────────────────────────────────────────────────
+    Context answers \"WHAT to build and WHERE\"
+    Tech Spec answers \"HOW to build it\"
+
+    Both together save 2-3 hours per story! 🚀
+
+    ════════════════════════════════════════════════════════════
+    "
+
+    IF guided_mode_active:
+      DISPLAY:
+      "
+      ╔════════════════════════════════════════════════════════╗
+      ║  🎓 BEGINNER TIP: What just happened?                  ║
+      ╠════════════════════════════════════════════════════════╣
+      ║                                                        ║
+      ║  You now have a ROADMAP for implementing this story!   ║
+      ║                                                        ║
+      ║  The context document tells you:                       ║
+      ║  ✅ Which files to create (no guessing!)               ║
+      ║  ✅ How data flows through the system                  ║
+      ║  ✅ Which patterns to follow                           ║
+      ║  ✅ What tests to write                                ║
+      ║  ✅ Security requirements                              ║
+      ║                                                        ║
+      ║  Next: Run /story-tech-spec to get exact code details ║
+      ║                                                        ║
+      ╚════════════════════════════════════════════════════════╝
+      "
+  outputs:
+    - summary_displayed: boolean
+
+@success_criteria
+
+context_complete:
+  - Story document read and analyzed
+  - Affected architecture layers identified
+  - Files to create/modify listed for each layer
+  - Data flow documented (ASCII diagram)
+  - Architecture patterns documented
+  - Related existing code identified
+  - Testing requirements defined (unit, integration, E2E)
+  - Security considerations flagged
+  - Context document created
+
+context_quality:
+  - All 4 layers analyzed (domain, app, infra, presentation)
+  - File paths are accurate and follow project structure
+  - Data flow is clear and validates through experts
+  - Security considerations comprehensive
+  - Testing requirements cover all layers
+
+documentation_quality:
+  - Context document follows template
+  - All sections complete
+  - Clear next steps provided
+  - Actionable checklist included
+
+@error_handling
+
+common_errors:
+  - story_not_found:
+      detection: "Story file doesn't exist"
+      resolution: "List available stories, prompt user to select valid story"
+
+  - architecture_missing:
+      detection: "architecture.md not found"
+      resolution: "Use default Clean Architecture (4 layers), WARN user"
+
+  - unclear_affected_layers:
+      detection: "Cannot determine which layers affected"
+      resolution: "Consult arch-enforcer, default to all layers if uncertain"
+
+  - no_related_code:
+      detection: "No existing code found for reference"
+      resolution: "Acceptable for first story, provide generic examples"
+
+validation_errors:
+  - security_not_flagged:
+      detection: "Security-sensitive story but no security considerations"
+      resolution: "Force security review, add warning to context document"
+
+recovery_strategies:
+  - If expert consultation fails → Use built-in patterns
+  - If file search fails → Suggest standard file structure
+  - If data flow unclear → Provide generic flow, mark for review
+
+@integration_with_workflows
+
+upstream_workflows:
+  - create-stories:
+      output: stories/epic-XXX/story-XXX-[name].md
+      usage: Source story for context preparation
+
+  - sprint-planning:
+      output: sprints/sprint-XXX.md
+      usage: Determine which stories to prepare context for
+
+downstream_workflows:
+  - story-tech-spec:
+      trigger: After story-context
+      input: Story + context document
+      purpose: Create detailed technical specification
+
+  - dev-story:
+      trigger: After story-context (and optionally story-tech-spec)
+      input: Story + context (+ tech spec)
+      purpose: Implement the story
+
+  - validate-sprint:
+      usage: Validates all stories have context before sprint starts
+
+parallel_workflows:
+  - Can prepare context for multiple stories in parallel
+  - Recommended: Prepare context for all sprint stories before starting dev
+
+@quality_standards
+
+context_quality:
+  - All affected layers identified (no guessing)
+  - File paths follow project structure conventions
+  - Data flow validated by expert agents
+  - Security considerations comprehensive (better over-cautious)
+  - Testing requirements cover all types (unit, integration, E2E)
+
+document_quality:
+  - Context document uses standard template
+  - All sections complete (no placeholders)
+  - ASCII diagrams clear and accurate
+  - Implementation checklist actionable
+
+expert_consultation:
+  - arch-enforcer validates layer boundaries
+  - go-expert validates backend file structure
+  - svelte-expert validates frontend file structure
+  - postgres-expert validates database approach
+
+@metadata
+
+workflow_version: 1.0.0
+specops_version: 2.0.0+
+created: 2025-11-18
+author: SpecOps Team
+category: Planning
+dependencies:
+  - create-stories (upstream)
+  - sprint-planning (upstream)
+  - story-tech-spec (downstream)
+  - dev-story (downstream)
+estimated_duration: 15-30 minutes per story
+complexity: low-medium
+user_level: beginner-friendly (guided mode)
+expert_agents_used:
+  - guided-mode
+  - arch-enforcer
+  - go-expert
+  - svelte-expert
+  - postgres-expert
+
+# End of Story Context Workflow

@@ -1,0 +1,66 @@
+@toon/knowledge-base
+version: 1.0
+language: svelte
+framework: svelte5+sveltekit
+category: patterns
+expert: svelte-expert
+last_updated: 2025-11-18
+
+@pattern[id=svelte-001, category=svelte5_runes]
+name: Reactive State with $state
+use_case: Component-local reactive state
+code: let count = $state(0); let items = $state([]); function increment() { count++ }
+
+@pattern[id=svelte-002, category=svelte5_runes]
+name: Derived State with $derived
+use_case: Computed values from other state
+code: let count = $state(0); let doubled = $derived(count * 2); let total = $derived(items.reduce((sum, i) => sum + i.price, 0))
+
+@pattern[id=svelte-003, category=svelte5_runes]
+name: Side Effects with $effect
+use_case: Run code when dependencies change
+code: $effect(() => { console.log('Count:', count); document.title = `Count: ${count}` }); $effect(() => { const timer = setInterval(() => count++, 1000); return () => clearInterval(timer) })
+
+@pattern[id=svelte-004, category=svelte5_runes]
+name: Type-Safe Props with $props
+use_case: Component props with TypeScript
+code: interface Props { name: string; age?: number; onSubmit: (data: FormData) => void }; let { name, age = 18, onSubmit }: Props = $props()
+
+@pattern[id=svelte-010, category=sveltekit_data_flow]
+name: Server Load Function
+use_case: SSR data loading
+code: // +page.server.ts; export const load: PageServerLoad = async ({ params }) => { const user = await db.users.findByID(params.id); return { user } }
+
+@pattern[id=svelte-011, category=sveltekit_data_flow]
+name: Form Actions with Progressive Enhancement
+use_case: Server-side form handling
+code: // +page.server.ts; export const actions = { default: async ({ request, cookies }) => { const data = await request.formData(); const email = data.get('email'); if (!email) return fail(400, { email, missing: true }); await db.users.create({ email }); throw redirect(303, '/dashboard') } }
+
+@pattern[id=svelte-020, category=state_management]
+name: Global State with Stores
+use_case: App-wide shared state
+code: // stores.ts; export const user = writable(null); export const theme = writable('dark'); // Component; import { user } from './stores'; {#if $user}<p>Welcome, {$user.name}</p>{/if}
+
+@pattern[id=svelte-021, category=state_management]
+name: Context API for Hierarchical State
+use_case: Parent-to-children state sharing
+code: // Parent; setContext('auth', writable({ user: null })); // Child; const auth = getContext('auth'); {#if $auth.user}<p>Logged in</p>{/if}
+
+@pattern[id=svelte-030, category=component_patterns]
+name: Component Composition with Slots
+use_case: Reusable components with customizable content
+code: <!-- Card.svelte -->; <div class="card"><header><slot name="header" /></header><slot /><footer><slot name="footer" /></footer></div>; <!-- Usage -->; <Card><svelte:fragment slot="header"><h2>Title</h2></svelte:fragment><p>Content</p></Card>
+
+@pattern[id=svelte-040, category=styling]
+name: Tailwind CSS v4 Integration
+use_case: Utility-first styling
+code: <button class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Click</button>; <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{#each items as item}<ItemCard {item} />{/each}</div>
+
+@pattern[id=svelte-050, category=testing]
+name: Component Testing with Vitest
+use_case: Test component behavior
+code: import { render, fireEvent } from '@testing-library/svelte'; test('increments', async () => { const { getByText } = render(Counter); await fireEvent.click(getByText('Count: 0')); expect(getByText('Count: 1')).toBeTruthy() })
+
+@summary
+total: 11
+categories: svelte5_runes(4), sveltekit_data_flow(2), state_management(2), component_patterns(1), styling(1), testing(1)

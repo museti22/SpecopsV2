@@ -1,0 +1,133 @@
+@specops/task
+version: 2.0.0
+id: run-tests
+name: Run Tests
+category: testing
+priority: CRITICAL
+
+@description
+Run all tests (backend Go tests, frontend Svelte tests) with coverage and reporting
+
+@usage
+Called by: dev-story workflow, quality-gate workflow, CI/CD pipeline, manual
+Purpose: Validate code quality through automated testing
+
+@inputs
+test_scope:
+  all: Run all tests (default)
+  backend: Run only Go tests
+  frontend: Run only Svelte/Vitest tests
+  unit: Run only unit tests
+  integration: Run only integration tests
+
+coverage_required: Boolean - fail if coverage below threshold
+coverage_threshold: Percentage (default: 80)
+
+@outputs
+test_results:
+  passed: Boolean
+  total_tests: Number
+  passed_tests: Number
+  failed_tests: Number
+  skipped_tests: Number
+  duration_seconds: Number
+
+coverage_results:
+  overall_coverage: Percentage
+  backend_coverage: Percentage
+  frontend_coverage: Percentage
+
+@task_steps
+step_1_backend_tests:
+  condition: test_scope in [all, backend, unit]
+  action: |
+    Run Go tests:
+    ```bash
+    cd backend
+    go test ./... -v -race -coverprofile=coverage.out
+    go tool cover -func=coverage.out
+    ```
+  output: backend_test_results
+
+step_2_frontend_tests:
+  condition: test_scope in [all, frontend, unit]
+  action: |
+    Run Vitest tests:
+    ```bash
+    cd frontend
+    npm run test
+    npm run test:coverage
+    ```
+  output: frontend_test_results
+
+step_3_integration_tests:
+  condition: test_scope in [all, integration]
+  action: |
+    Run integration tests:
+    ```bash
+    # Start test database
+    docker-compose -f docker-compose.test.yml up -d
+
+    # Run integration tests
+    go test ./tests/integration/... -v
+
+    # Cleanup
+    docker-compose -f docker-compose.test.yml down
+    ```
+  output: integration_test_results
+
+step_4_aggregate_results:
+  action: |
+    Aggregate all test results
+    Calculate overall pass/fail
+    Calculate coverage
+  output: aggregated_results
+
+step_5_report:
+  action: |
+    Generate test report
+    If failed, show failed test details
+    If coverage < threshold, fail
+  output: test_report
+
+@commands
+run_all:
+  description: "Run all tests"
+  command: "go test ./... && npm run test"
+
+run_backend:
+  description: "Run Go tests only"
+  command: "go test ./... -v -race -coverprofile=coverage.out"
+
+run_frontend:
+  description: "Run Vitest tests only"
+  command: "npm run test"
+
+run_with_coverage:
+  description: "Run tests with coverage report"
+  command: "go test ./... -coverprofile=coverage.out && go tool cover -html=coverage.out"
+
+@success_criteria
+all_tests_passed: true
+coverage_threshold_met: coverage >= 80%
+no_race_conditions: go test -race passes
+
+@error_handling
+test_failure:
+  action: Report failed tests, exit with code 1
+  output: Failed test details
+
+coverage_below_threshold:
+  action: Report coverage gap, fail if strict mode
+  output: Coverage report
+
+@performance
+parallel_execution: true (Go tests run in parallel by default)
+timeout: 300 seconds (5 minutes)
+
+@integration
+called_by: [dev-story, quality-gate, CI/CD]
+output_consumed_by: [Quality reports, CI/CD dashboards]
+
+@version_history
+2.0.0: Initial TOON task version

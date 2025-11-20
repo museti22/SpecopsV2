@@ -1,0 +1,1182 @@
+@specops/workflow
+version: 1.0.0
+id: guided-dev-story
+name: Guided Development Story (For Beginners)
+category: implementation_learning
+priority: HIGH
+
+@description
+Beginner-friendly development workflow with step-by-step guidance from guided-mode agent. Unlike dev-story (for intermediate/advanced), this workflow prioritizes learning over speed, with extensive explanations, interactive teaching, and celebration of progress at every step.
+
+@trigger
+event: Beginner requests to implement a feature with guidance
+command: /guided-dev-story or "implement with guidance" or "teach me to implement"
+context_required: Story description or feature request
+
+@target_audience
+primary: Absolute beginners (first web app, learning to code)
+secondary: Intermediate developers learning Clean Architecture
+not_for: Advanced developers (use dev-story.toon instead)
+
+@inputs
+story_context:
+  source: User description or work.toon
+  required_fields: [description, what_user_wants]
+  optional_fields: [acceptance_criteria, technical_notes]
+
+user_context:
+  learning_goals: What does the user want to learn?
+  comfort_level: How comfortable are they with coding?
+  previous_experience: Have they implemented features before?
+
+@outputs
+implementation:
+  files_created_with_explanations: Each file with detailed comments
+  learning_summary: What concepts were taught
+  next_steps_for_learning: Suggested next features to try
+
+educational_artifacts:
+  concept_explanations: Plain English explanations of each concept used
+  architecture_diagram: Visual representation of what was built
+  decision_log: Why each technical decision was made
+  glossary: Technical terms explained
+
+@expert_integration
+primary_teacher: guided-mode (leads the entire workflow)
+consultation_mode: interactive_teaching
+supporting_experts: [go-expert, svelte-expert, postgres-expert, arch-enforcer]
+expert_role: Provide technical guidance to guided-mode, who translates for user
+teaching_style: socratic_method (ask questions, guide discovery)
+
+@workflow_steps
+
+step_0_welcome_and_set_expectations:
+  name: Welcome Beginner & Set Learning Expectations
+  action: |
+    guided-mode introduces the workflow:
+
+    "👋 Welcome to Guided Development!
+
+    I'm your guide for implementing this feature. My job is to teach you
+    while we build together - you'll learn by doing, not just watching.
+
+    **What makes this different:**
+    - 🎓 Learning > Speed (we take our time to understand)
+    - 💬 Interactive (I'll ask you questions along the way)
+    - 🎉 Celebrate progress (every small win counts!)
+    - 📚 Explanations first (you'll know WHY before HOW)
+    - 🔍 Code with comments (every line explained)
+
+    **What you'll learn today:**
+    - How to think about features in layers (frontend, backend, database)
+    - What Clean Architecture means in practice
+    - How to write production-quality code
+    - How to test your code
+    - How databases, APIs, and UIs connect
+
+    **My promise to you:**
+    - I'll never assume you know something
+    - I'll explain every technical term
+    - I'll use analogies when concepts are abstract
+    - I'll show you the 'why' behind best practices
+    - I'll make you think, not just copy code
+
+    **Your job:**
+    - Ask questions whenever something is unclear
+    - Think through the questions I ask you
+    - Don't just accept code - understand it
+    - Tell me if I'm going too fast (or too slow!)
+
+    Ready to build AND learn? Let's go! 🚀"
+
+  output: user_welcomed, expectations_set
+
+step_1_understand_the_feature:
+  name: Understand What We're Building (Interactive Discovery)
+  action: |
+    guided-mode leads interactive feature discovery:
+
+    "📋 Step 1: Understanding the Feature
+
+    Before we write ANY code, we need to understand what we're building.
+    Professional developers spend 80% of their time thinking, 20% coding.
+
+    Let me ask you some questions to help us think this through:
+
+    **About the Feature:**
+    Q1: In your own words, what should this feature do?
+        (Hint: Describe it like you're explaining to a friend who'll use it)
+
+    Q2: Who will use this feature?
+        (Example: 'Registered users', 'Administrators', 'Anyone')
+
+    Q3: What happens when it works correctly?
+        (Example: 'User sees a success message', 'Data is saved')
+
+    Q4: What happens if something goes wrong?
+        (Example: 'Show error message', 'Prevent the action')
+
+    **Let's visualize the flow:**
+
+    I'll help you map out the journey:
+
+    1. User Action → What does the user do? (click a button? fill a form?)
+    2. Frontend → What happens in the UI? (show loading? validate input?)
+    3. API Call → What data goes to the backend?
+    4. Backend → What does the server do? (save to database? check permissions?)
+    5. Database → What data is stored/retrieved?
+    6. Response → What comes back to the user?
+
+    **Why this matters:**
+    Understanding the full flow helps us break down the implementation into
+    manageable pieces. We'll build from the inside out (database → backend → frontend)."
+
+    WAIT for user responses, discuss their answers, correct misconceptions
+
+  output: feature_understanding, user_journey_mapped
+  teaching_concepts: [user_journey, full_stack_flow, inside_out_development]
+
+step_2_explain_layers_and_architecture:
+  name: Teach Clean Architecture Concepts
+  action: |
+    guided-mode teaches Clean Architecture with analogies:
+
+    "🏛️ Step 2: Understanding How We'll Organize the Code
+
+    We're going to use something called **Clean Architecture**. Let me explain
+    what that means using a restaurant analogy:
+
+    **🍽️ Restaurant Analogy:**
+
+    Imagine a restaurant with 4 areas:
+
+    1. **Domain (Kitchen Rules)** 🔪
+       - Recipes, cooking techniques, food safety rules
+       - These don't change whether you're in a food truck or 5-star restaurant
+       - In code: Your business logic and rules
+       - Example: 'Passwords must be hashed', 'Users must have unique emails'
+
+    2. **Application (Head Chef)** 👨‍🍳
+       - Orchestrates cooking (use recipes, manage orders)
+       - Decides when to cook what, in what order
+       - In code: Your use cases (like 'Create User', 'Login')
+       - Example: CreateUserUseCase orchestrates validation + saving
+
+    3. **Infrastructure (Kitchen Equipment)** 🔌
+       - Ovens, fridges, suppliers (can be replaced/upgraded)
+       - How you store ingredients (database), how you get supplies
+       - In code: Database access, external APIs, file storage
+       - Example: PostgreSQL repository that saves users
+
+    4. **Presentation (Waiters & Dining Room)** 🎭
+       - How customers interact with restaurant
+       - Takes orders, serves food, handles complaints
+       - In code: Your API endpoints, your Svelte UI
+       - Example: HTTP handler that receives registration requests
+
+    **🎯 The Key Rule (Dependency Direction):**
+
+    Information flows OUT (Domain ← Application ← Infrastructure ← Presentation)
+
+    Think of it like onion layers:
+    - Center (Domain) = Pure business rules, knows nothing about outside world
+    - Outer layers depend on inner layers
+    - Inner layers NEVER depend on outer layers
+
+    **Why this matters:**
+    - Easy to test (test business logic without database)
+    - Easy to change (swap PostgreSQL for MongoDB without changing business logic)
+    - Easy to understand (each layer has ONE job)
+
+    **For our feature, we'll create files in this order:**
+    1. Domain: What is a {entity}? What are the rules?
+    2. Application: How do we {action}? (use case)
+    3. Infrastructure: How do we save it? (repository)
+    4. Presentation: How do users interact? (handler + UI)
+
+    Does this make sense? Ask me anything about this before we continue! 🤔"
+
+    WAIT for user understanding, answer questions
+
+  output: architecture_understood
+  teaching_concepts: [clean_architecture, dependency_inversion, layered_architecture]
+  visual_aids: [restaurant_analogy, onion_diagram]
+
+step_3_consult_expert_agents:
+  name: Learn from Expert Agents (Behind the Scenes)
+  action: |
+    guided-mode explains expert consultation:
+
+    "🤝 Step 3: Consulting the Expert Team
+
+    Now I'm going to ask 4 senior developers (expert agents) for advice.
+    Think of them as mentors who specialize in different areas:
+
+    - **go-expert** 🔵 → Go language specialist
+    - **svelte-expert** 🟠 → Frontend specialist
+    - **postgres-expert** 🐘 → Database specialist
+    - **arch-enforcer** 🏛️ → Architecture guardian
+
+    I'll ask them questions like:
+    - 'What's the best way to structure this?'
+    - 'What patterns should we use?'
+    - 'What mistakes should we avoid?'
+    - 'How do we make this secure and fast?'
+
+    This happens in parallel (all at once) and takes ~60 seconds.
+
+    **While we wait, let me explain what I'm asking them:**
+
+    To **go-expert**: 'How should we structure the Go code? What GORM patterns?
+                      How to handle errors? Should we use goroutines?'
+
+    To **svelte-expert**: 'Should this be SSR or CSR? What state management?
+                          Form actions or API calls? How to handle validation?'
+
+    To **postgres-expert**: 'What tables/columns do we need? What indexes?
+                            Do we need transactions? How to avoid N+1 queries?'
+
+    To **arch-enforcer**: 'Which layers are affected? Are dependencies correct?
+                          Any architecture violations to avoid?'
+
+    ⏱️ Consulting experts..."
+
+    RUN parallel expert consultation (same as dev-story.toon)
+
+    After consultation:
+
+    "✅ Expert consultation complete!
+
+    Here's what they recommended (in plain English):
+
+    **Database (postgres-expert):**
+    {plain_english_summary_of_db_recommendations}
+
+    Example: 'Create a users table with id, email, password, created_at.
+             Add a unique index on email so no duplicates.
+             Use UUID for id (more secure than auto-increment).'
+
+    **Backend Go Code (go-expert):**
+    {plain_english_summary_of_go_recommendations}
+
+    Example: 'Create a User entity in domain with a HashPassword method.
+             Create a CreateUserUseCase in application.
+             Use bcrypt to hash passwords (cost 12 for security).
+             Return custom errors (don't expose database errors to users).'
+
+    **Frontend Svelte (svelte-expert):**
+    {plain_english_summary_of_svelte_recommendations}
+
+    Example: 'Use a form action in +page.server.ts (works without JavaScript).
+             Validate on both client and server (double protection).
+             Use $state() for form errors (reactive updates).
+             Redirect to dashboard on success.'
+
+    **Architecture (arch-enforcer):**
+    {plain_english_summary_of_arch_recommendations}
+
+    Example: 'Define UserRepository interface in domain.
+             Implement it in infrastructure (keeps domain pure).
+             Handler calls use case (doesn't touch database directly).
+             This follows Dependency Inversion Principle.'
+
+    **What I learned from them:**
+    I now know the best patterns to teach you. We'll implement these
+    recommendations step by step, and I'll explain WHY each one matters.
+
+    Ready to start building? 🚀"
+
+  output: expert_recommendations_received_and_translated
+  teaching_concepts: [expert_consultation, best_practices, why_patterns_matter]
+
+step_4_create_implementation_plan:
+  name: Create Learning-Focused Implementation Plan
+  action: |
+    guided-mode creates step-by-step plan:
+
+    "📋 Step 4: Our Implementation Roadmap
+
+    Based on expert advice, here's our plan. We'll build in small steps,
+    learning one concept at a time:
+
+    **Phase 1: Database Foundation 🗄️**
+    (What we'll learn: How databases store data, migrations, schemas)
+
+    Step 1.1: Design the database table
+              → Learn: What is a schema? Primary keys, foreign keys
+    Step 1.2: Create migration files (up and down)
+              → Learn: What are migrations? Why reversible changes?
+    Step 1.3: Define GORM model
+              → Learn: What is an ORM? How Go talks to PostgreSQL
+
+    **Phase 2: Domain Layer (Business Rules) 🔪**
+    (What we'll learn: Entities, business logic, domain-driven design)
+
+    Step 2.1: Create the domain entity
+              → Learn: What makes code 'business logic'?
+    Step 2.2: Add business rules (validation, transformations)
+              → Learn: Where do business rules belong?
+    Step 2.3: Define repository interface
+              → Learn: What is an interface? Why define it here?
+
+    **Phase 3: Application Layer (Use Cases) 👨‍🍳**
+    (What we'll learn: Use cases, orchestration, error handling)
+
+    Step 3.1: Create the use case
+              → Learn: What is a use case? How is it different from a handler?
+    Step 3.2: Implement business logic orchestration
+              → Learn: How to coordinate multiple operations
+    Step 3.3: Add comprehensive error handling
+              → Learn: Custom errors vs. generic errors
+
+    **Phase 4: Infrastructure Layer (Database Access) 🔌**
+    (What we'll learn: Repositories, GORM, transactions)
+
+    Step 4.1: Implement the repository
+              → Learn: How to implement an interface
+    Step 4.2: Add GORM operations (Create, Find, Update)
+              → Learn: GORM methods, preloading, transactions
+    Step 4.3: Handle database errors
+              → Learn: What can go wrong? How to recover?
+
+    **Phase 5: Presentation Layer (API & UI) 🎭**
+    (What we'll learn: HTTP handlers, routing, request/response)
+
+    Step 5.1: Create HTTP handler (Fiber)
+              → Learn: How HTTP works, status codes, JSON
+    Step 5.2: Add request validation
+              → Learn: Never trust user input
+    Step 5.3: Create Svelte UI component
+              → Learn: Components, state, reactivity
+    Step 5.4: Create SvelteKit form action
+              → Learn: Server-side rendering, progressive enhancement
+
+    **Phase 6: Testing 🧪**
+    (What we'll learn: Unit tests, mocks, test-driven development)
+
+    Step 6.1: Write use case tests
+              → Learn: How to test business logic
+    Step 6.2: Write component tests
+              → Learn: How to test UI
+    Step 6.3: Run E2E tests
+              → Learn: Testing the full flow
+
+    **Total: ~20 small steps, each teaching a specific concept**
+
+    After each step, you'll:
+    - ✅ See the code we created
+    - 📚 Learn the concept behind it
+    - 💡 Understand why it matters
+    - 🎉 Celebrate the progress!
+
+    We'll build from the inside out (database first, UI last) because each
+    layer depends on the one below it. You can't build a UI without an API,
+    and you can't build an API without business logic!
+
+    Questions before we start coding? 🤔"
+
+  output: detailed_implementation_plan
+  teaching_concepts: [inside_out_development, incremental_building, small_steps]
+
+step_5_implement_with_teaching:
+  name: Implement Each Step with Detailed Teaching
+  action: |
+    For EACH step in the implementation plan:
+
+    guided-mode teaches BEFORE coding:
+
+    "📖 Before we write code...
+
+    **What we're about to build:**
+    {what_we_are_building}
+
+    **New concept: {concept_name}**
+    {detailed_explanation_with_analogy}
+
+    **Why this matters:**
+    {real_world_importance}
+
+    **Common mistakes to avoid:**
+    {what_beginners_often_do_wrong}
+
+    **The pattern we'll use:**
+    {explain_the_pattern}
+
+    Ready to see the code? I'll show you and explain each part."
+
+    guided-mode generates code WITH extensive comments:
+
+    ```go
+    // {FILE_NAME}
+    // What this file does: {purpose_in_plain_english}
+    // Where it fits in Clean Architecture: {layer_explanation}
+
+    package domain
+
+    import (
+        "time"
+        // We import time because we need created_at timestamps
+        // Timestamps help us track when data was created
+    )
+
+    // User represents a user in our system
+    // This is a DOMAIN entity - it contains business logic and rules
+    // Domain entities are the 'heart' of our application
+    type User struct {
+        // ID is the unique identifier for each user
+        // We use UUID (not auto-increment integers) for security
+        // UUIDs are impossible to guess, making enumeration attacks harder
+        ID string `gorm:"primaryKey;type:uuid;default:gen_random_uuid()"`
+
+        // Email is the user's email address
+        // We'll use this for login and communication
+        // The `gorm` tag tells GORM to create a unique index
+        // Unique index = database prevents duplicate emails
+        Email string `gorm:"uniqueIndex;not null" json:"email"`
+
+        // Password stores the HASHED password (never plain text!)
+        // We use bcrypt hashing for security
+        // Even if database is stolen, passwords are protected
+        // The json:"-" tag means this field is NEVER sent in API responses
+        Password string `gorm:"not null" json:"-"`
+
+        // CreatedAt tracks when the user registered
+        // GORM automatically sets this when creating a record
+        CreatedAt time.Time `gorm:"autoCreateTime" json:"created_at"`
+    }
+
+    // NewUser creates a new User with validation
+    // This is a CONSTRUCTOR - a function that creates valid objects
+    // We use constructors to ensure business rules are always followed
+    func NewUser(email, password string) (*User, error) {
+        // BUSINESS RULE 1: Email must not be empty
+        // Why? We need it for login and communication
+        if email == "" {
+            return nil, ErrEmailRequired
+            // We return a custom error (defined elsewhere)
+            // Custom errors are better than generic "invalid input"
+        }
+
+        // BUSINESS RULE 2: Password must be at least 8 characters
+        // Why? Security - short passwords are easy to crack
+        if len(password) < 8 {
+            return nil, ErrPasswordTooShort
+        }
+
+        // Create the user object
+        // At this point, password is still plain text
+        // We'll hash it in a moment
+        user := &User{
+            Email: email,
+        }
+
+        // Hash the password before storing
+        // HashPassword is a method we'll define below
+        if err := user.HashPassword(password); err != nil {
+            return nil, err
+            // If hashing fails, we return the error
+            // The caller will handle it appropriately
+        }
+
+        return user, nil
+        // Success! Return the user with hashed password
+    }
+
+    // HashPassword hashes a plain text password using bcrypt
+    // bcrypt is an industry-standard password hashing algorithm
+    // It's 'slow' on purpose - makes brute force attacks impractical
+    func (u *User) HashPassword(password string) error {
+        // Generate hash with cost 12
+        // Cost = how many rounds of hashing (higher = more secure but slower)
+        // 12 is the sweet spot recommended by security experts
+        hashedPassword, err := bcrypt.GenerateFromPassword(
+            []byte(password),
+            12, // cost factor
+        )
+        if err != nil {
+            return err
+            // Hashing can fail if password is too long (rare)
+        }
+
+        // Store the hashed password
+        // The original plain text password is now gone forever
+        // Even we (the developers) can't recover it
+        u.Password = string(hashedPassword)
+
+        return nil
+    }
+
+    // Why methods on User instead of standalone functions?
+    // Object-Oriented Programming principle: data + behavior together
+    // User has data (email, password) and behavior (HashPassword)
+    // This makes code more organized and intuitive
+    ```
+
+    After showing code:
+
+    "📚 Let's review what we just created:
+
+    **Key concepts you just learned:**
+
+    1. **Domain Entity**
+       - Represents a real-world concept (User)
+       - Contains data (fields) and behavior (methods)
+       - Lives in the domain layer (no framework dependencies)
+
+    2. **Struct Tags** (`gorm:"..." json:"..."`)
+       - Metadata that tells GORM and JSON encoder how to handle fields
+       - `gorm:"uniqueIndex"` → database ensures no duplicates
+       - `json:"-"` → this field never appears in API responses
+
+    3. **Constructor Pattern** (NewUser function)
+       - Ensures objects are always created in a valid state
+       - Enforces business rules at creation time
+       - Returns error if rules are violated
+
+    4. **Method vs Function**
+       - Function: `HashPassword(user, password)` (function takes user)
+       - Method: `user.HashPassword(password)` (method belongs to user)
+       - Methods make code read more naturally
+
+    5. **Error Handling**
+       - Go requires explicit error handling (no exceptions)
+       - Functions return (result, error) tuple
+       - Caller must check if err != nil
+
+    6. **Security Best Practice**
+       - NEVER store plain text passwords
+       - Use bcrypt (industry standard)
+       - Cost 12 = good balance of security and performance
+       - json:"-" prevents password leaks in API responses
+
+    **Questions to check understanding:**
+
+    Q: Why do we hash passwords?
+    A: So if the database is stolen, passwords are still protected
+
+    Q: Why use a constructor (NewUser) instead of creating User directly?
+    A: To enforce business rules and ensure data is always valid
+
+    Q: What does `gorm:"uniqueIndex"` do?
+    A: Tells database to prevent duplicate emails
+
+    Do you have any questions about this code? 🤔
+
+    Ready to move to the next step? 🚀"
+
+    REPEAT this teaching pattern for EVERY file created
+
+  output: code_with_explanations
+  teaching_concepts: [varies_per_step]
+  code_comments: extensive_inline_explanations
+
+step_6_celebrate_milestones:
+  name: Celebrate Progress After Each Phase
+  action: |
+    After completing each PHASE (not just step):
+
+    "🎉 Phase {N} Complete! Milestone Unlocked!
+
+    **What you just built:**
+    {summary_of_what_was_created}
+
+    **What you just learned:**
+    {key_concepts_from_this_phase}
+
+    **Skills unlocked:**
+    - ✅ {skill_1}
+    - ✅ {skill_2}
+    - ✅ {skill_3}
+
+    **Progress:**
+    [████████░░░░░░░░░░░░] 40% complete
+
+    You're making excellent progress! Many beginners give up at this stage,
+    but you're pushing through. That's how you become a real developer! 💪
+
+    **What's next:**
+    {preview_of_next_phase}
+
+    Take a breath. Grab some water. Review the code if you want.
+
+    Ready to continue? 🚀"
+
+  output: milestone_celebrated
+  motivation: positive_reinforcement
+
+step_7_run_quality_checks_with_teaching:
+  name: Run Quality Checks and Explain Results
+  action: |
+    guided-mode explains quality gate:
+
+    "🔍 Step 7: Quality Check (Code Review)
+
+    Now let's check if our code meets professional standards.
+    Think of this like a car inspection before hitting the road.
+
+    **What we're checking:**
+
+    1. **Code Quality** - Is it readable and maintainable?
+    2. **Architecture** - Did we follow Clean Architecture rules?
+    3. **Security** - Are there vulnerabilities?
+    4. **Performance** - Will it be fast enough?
+    5. **Best Practices** - Are we following Go/Svelte conventions?
+
+    Running checks... ⏱️"
+
+    RUN quality-gate workflow
+
+    After quality check:
+
+    "✅ Quality Check Results
+
+    **Your Score: {quality_score}/100**
+
+    {if score >= 90}
+      🏆 EXCELLENT! Production-ready code!
+
+      You wrote code that meets professional standards on your first try!
+      That's impressive. Here's what you did right:
+
+      ✅ {strength_1_with_explanation}
+      ✅ {strength_2_with_explanation}
+      ✅ {strength_3_with_explanation}
+
+      Keep coding like this and you'll be senior developer in no time! 🚀
+
+    {if score 75-89}
+      👍 GOOD! Solid code with minor improvements needed.
+
+      Your code is fundamentally sound! The issues found are common for
+      beginners and easy to fix. Here's what to improve:
+
+      ⚠️ {issue_1_in_plain_english}
+         How to fix: {step_by_step_fix}
+         Why it matters: {explanation}
+
+      ⚠️ {issue_2_in_plain_english}
+         How to fix: {step_by_step_fix}
+         Why it matters: {explanation}
+
+      I can auto-fix most of these for you! Want me to? 🔧
+
+    {if score < 75}
+      📚 NEEDS WORK - Great learning opportunity!
+
+      Don't worry - these issues are NORMAL when learning. Every developer
+      has been here. The fact that you're seeing this means you're learning!
+
+      Let me explain each issue in detail:
+
+      ❌ {issue_1_in_plain_english}
+         What went wrong: {explain_mistake}
+         Why it's a problem: {real_world_consequences}
+         How to fix it: {step_by_step_solution}
+         What you'll learn: {teaching_moment}
+
+      ❌ {issue_2_in_plain_english}
+         [same structure]
+
+      I'll help you fix these one by one. Ready? 💪
+
+    **What is 'quality' anyway?**
+
+    Quality code is:
+    - Easy to read (other developers understand it)
+    - Easy to change (adding features doesn't break things)
+    - Easy to test (you can verify it works)
+    - Secure (no vulnerabilities)
+    - Fast enough (users don't wait)
+
+    You'll get better at this with practice! 📈"
+
+  output: quality_results_explained
+  teaching_concepts: [code_quality, best_practices, technical_debt]
+
+step_8_run_e2e_tests_with_teaching:
+  name: Run E2E Tests and Explain End-to-End Flow
+  action: |
+    guided-mode explains E2E testing:
+
+    "🧪 Step 8: End-to-End Testing
+
+    Now for the MOST important test: Does it actually work?
+
+    **What is E2E (End-to-End) testing?**
+
+    E2E testing simulates a real user interacting with your app:
+    1. Opens the browser (like a human would)
+    2. Clicks buttons, fills forms (like a human would)
+    3. Checks if everything works together
+
+    **Restaurant analogy:**
+    - Unit tests = Testing individual dishes (is the soup hot?)
+    - Integration tests = Testing kitchen workflow (can cooks work together?)
+    - E2E tests = Testing full dining experience (order → cook → serve → pay)
+
+    **What we're testing:**
+
+    ✅ Frontend loads without errors
+    ✅ User can fill the form
+    ✅ Form data reaches the backend
+    ✅ Backend saves to database
+    ✅ Success message shows to user
+    ✅ Data persists in database
+    ✅ No console errors
+    ✅ Page loads fast enough
+
+    **Why E2E tests matter:**
+
+    Your unit tests might pass, but the feature could still be broken:
+    - Database connection fails ❌
+    - API returns wrong data ❌
+    - Frontend can't parse response ❌
+    - CORS blocks the request ❌
+
+    E2E tests catch these integration issues! 🎯
+
+    Running E2E tests with Playwright... ⏱️
+    (This takes ~3-5 minutes)"
+
+    RUN e2e-verification workflow
+
+    After E2E tests:
+
+    {if tests pass}
+      "✅ E2E Tests Passed! Your feature WORKS! 🎉
+
+      Let me show you what just happened:
+
+      1. ✅ Playwright opened a browser
+      2. ✅ Navigated to your page (http://localhost:5173/...)
+      3. ✅ Filled in the form with test data
+      4. ✅ Clicked the submit button
+      5. ✅ Verified frontend sent API request
+      6. ✅ Verified backend received the request
+      7. ✅ Verified data was saved to PostgreSQL
+      8. ✅ Verified success message appeared
+      9. ✅ Verified no JavaScript errors in console
+      10. ✅ Verified page loaded in < 2.5 seconds
+
+      **What this means:**
+      Your feature is PRODUCTION READY! 🚀
+
+      A real user could use this right now without encountering bugs.
+      This is the gold standard of software quality.
+
+      **Data flow verification:**
+      Browser → SvelteKit → API → Backend → Database ✅
+      Database → Backend → API → SvelteKit → Browser ✅
+
+      Everything connects! You just built a real, working, full-stack feature! 🏆"
+
+    {if tests fail}
+      "❌ E2E Tests Failed - Let's Debug Together
+
+      Some tests didn't pass. This is NORMAL and easy to fix!
+      E2E failures usually mean there's a small integration issue.
+
+      Let me explain what failed:
+
+      ❌ Test: {test_name}
+         What it tried to do: {test_action_in_plain_english}
+         What went wrong: {error_message_simplified}
+         What this usually means: {common_causes}
+
+         **Let's debug step by step:**
+
+         Step 1: Check if frontend is running
+                 → Open http://localhost:5173 in your browser
+                 → Do you see the page?
+
+         Step 2: Check if backend is running
+                 → Open http://localhost:8080/health
+                 → Do you see {\"status\":\"ok\"}?
+
+         Step 3: Check browser console for errors
+                 → Right-click → Inspect → Console tab
+                 → Any red errors?
+
+         Step 4: Check backend logs
+                 → Look at terminal where backend is running
+                 → Any error messages?
+
+         **Common fixes:**
+         - CORS error? → Backend needs CORS configuration
+         - 404 error? → Route might not be registered
+         - 500 error? → Check backend logs for panic/error
+         - Timeout? → Backend might be slow or not responding
+
+      I can help you fix this! Tell me what you see in the debugging steps. 🔍"
+
+  output: e2e_results_explained
+  teaching_concepts: [e2e_testing, integration_testing, debugging]
+
+step_9_generate_learning_summary:
+  name: Generate Comprehensive Learning Summary
+  action: |
+    guided-mode creates final learning summary:
+
+    "🎓 CONGRATULATIONS! Feature Complete! 🎉
+
+    You didn't just implement a feature - you LEARNED how to build software!
+
+    ## 📁 What You Built
+
+    **Files Created ({file_count} files):**
+
+    {for each file}
+      📄 `{file_path}`
+         What it does: {purpose_in_one_sentence}
+         Layer: {domain|application|infrastructure|presentation}
+         Lines of code: {line_count}
+         Key concepts: {concepts_used}
+
+    **Total:**
+    - {backend_files} backend files ({backend_lines} lines of Go)
+    - {frontend_files} frontend files ({frontend_lines} lines of Svelte)
+    - {test_files} test files ({test_lines} lines of tests)
+    - {migration_files} database migrations
+    - {total_lines} total lines of production code
+
+    ## 🏛️ Architecture Patterns You Mastered
+
+    ### 1. Clean Architecture ✅
+    **What it is:** Organizing code in layers (Domain → Application → Infrastructure → Presentation)
+
+    **What you learned:**
+    - Domain layer = business rules (pure, no dependencies)
+    - Application layer = use cases (orchestration)
+    - Infrastructure layer = external concerns (database, APIs)
+    - Presentation layer = user interface (HTTP, UI)
+
+    **Why it matters:**
+    - Easy to test (can test business logic without database)
+    - Easy to change (swap PostgreSQL for MongoDB without changing business logic)
+    - Easy to understand (each layer has one responsibility)
+
+    **Real-world example:**
+    Your User entity has no idea it's being saved to PostgreSQL.
+    It could be saved to MongoDB, files, or memory - business logic doesn't care!
+
+    ### 2. Repository Pattern ✅
+    **What it is:** Hiding database access behind an interface
+
+    **What you learned:**
+    - Define interface in domain (what operations we need)
+    - Implement in infrastructure (how to do them with GORM)
+    - Use cases depend on interface, not implementation
+
+    **Why it matters:**
+    Makes testing easy (can use fake repository for tests)
+    Makes switching databases easy (just swap implementation)
+
+    **Real-world example:**
+    Your CreateUserUseCase doesn't know about PostgreSQL, GORM, or SQL.
+    It just calls `repository.Create(user)` - the interface handles the rest!
+
+    ### 3. Use Case Pattern ✅
+    **What it is:** One class per user action
+
+    **What you learned:**
+    - Each use case = one business operation
+    - Use cases orchestrate domain entities and repositories
+    - Business logic stays in use cases, not in handlers
+
+    **Why it matters:**
+    - Easy to find code (where's the 'create user' logic? In CreateUserUseCase!)
+    - Easy to test (test the use case directly)
+    - Easy to reuse (can call from HTTP handler, CLI, or scheduled job)
+
+    **Real-world example:**
+    Your CreateUserUseCase can be called from:
+    - HTTP API (registration form)
+    - Admin CLI (create user manually)
+    - Seeding script (create test users)
+    - Background job (bulk import)
+
+    ### 4. Dependency Injection ✅
+    **What it is:** Passing dependencies in constructor, not creating them inside
+
+    **What you learned:**
+    - Use cases receive repository in constructor
+    - Handlers receive use cases in constructor
+    - Dependencies are injected from outside
+
+    **Why it matters:**
+    Makes testing trivial (inject mock dependencies)
+    Makes code flexible (swap implementations easily)
+
+    **Real-world example:**
+    ```go
+    // BAD: Use case creates its own repository (hard to test)
+    func (uc *CreateUserUseCase) Execute() {
+        repo := NewUserRepository() // ❌ can't mock this
+    }
+
+    // GOOD: Repository injected (easy to test)
+    func NewCreateUserUseCase(repo UserRepository) {
+        // ✅ can inject mock repository in tests
+    }
+    ```
+
+    ## 📚 Technical Concepts You Learned
+
+    ### Backend (Go + GORM 1.25.12 + Fiber)
+    - ✅ Struct tags (`gorm:"..." json:"..."`)
+    - ✅ Error handling (return error, check err != nil)
+    - ✅ Interfaces (define behavior without implementation)
+    - ✅ Methods vs Functions (receiver functions)
+    - ✅ Pointers (&User vs User)
+    - ✅ Bcrypt password hashing (cost 12)
+    - ✅ GORM operations (Create, Find, Where, Preload)
+    - ✅ Database transactions (all-or-nothing)
+    - ✅ HTTP handlers (request → response)
+    - ✅ Status codes (200 OK, 400 Bad Request, 500 Error)
+    - ✅ JSON marshaling/unmarshaling
+
+    ### Frontend (Svelte + SvelteKit)
+    - ✅ Svelte components (.svelte files)
+    - ✅ Reactive state ($state() rune)
+    - ✅ Event handlers (onclick, onsubmit)
+    - ✅ Form actions (+page.server.ts)
+    - ✅ Progressive enhancement (works without JS)
+    - ✅ Server-side rendering (SSR)
+    - ✅ Form validation (client + server)
+    - ✅ Redirects (throw redirect())
+    - ✅ Error handling (throw error())
+
+    ### Database (PostgreSQL + Migrations)
+    - ✅ Migrations (up/down for reversible changes)
+    - ✅ Schema design (tables, columns, types)
+    - ✅ Constraints (NOT NULL, UNIQUE, PRIMARY KEY)
+    - ✅ Indexes (speed up queries)
+    - ✅ UUIDs vs auto-increment IDs
+    - ✅ Timestamps (created_at, updated_at)
+    - ✅ Foreign keys (relationships between tables)
+
+    ### Testing
+    - ✅ Unit tests (test one function in isolation)
+    - ✅ Integration tests (test multiple components together)
+    - ✅ E2E tests (test full user journey)
+    - ✅ Test-driven development mindset
+    - ✅ Mocking (fake dependencies for testing)
+
+    ### Security
+    - ✅ Password hashing (never store plain text)
+    - ✅ Input validation (never trust user input)
+    - ✅ SQL injection prevention (parameterized queries)
+    - ✅ Sensitive data protection (json:\"-\" on password)
+
+    ### Best Practices
+    - ✅ Error handling (explicit, not ignored)
+    - ✅ Code comments (explain WHY, not WHAT)
+    - ✅ Naming conventions (descriptive, consistent)
+    - ✅ Single Responsibility Principle (one job per class)
+    - ✅ DRY (Don't Repeat Yourself)
+
+    ## 🎯 Skills You Unlocked
+
+    **Junior Developer Skills:**
+    - ✅ Can read and understand backend code
+    - ✅ Can read and understand frontend code
+    - ✅ Can understand how database, API, and UI connect
+    - ✅ Can implement features following existing patterns
+    - ✅ Can write basic tests
+    - ✅ Can debug simple issues
+
+    **Intermediate Developer Skills:**
+    - ✅ Understand Clean Architecture principles
+    - ✅ Can apply design patterns (Repository, Use Case)
+    - ✅ Understand dependency injection
+    - ✅ Can make architectural decisions
+    - ✅ Can explain code to others
+
+    **Professional Practices:**
+    - ✅ Write code with security in mind
+    - ✅ Write code with testing in mind
+    - ✅ Write code with maintainability in mind
+    - ✅ Follow industry best practices
+
+    ## 🚀 What's Next? Your Learning Journey
+
+    **Immediate Next Steps:**
+
+    1. **Experiment with the code:**
+       - Add a new field to the User entity (e.g., firstName, lastName)
+       - Add validation for that field
+       - Update the form to collect it
+       - See if you can do it without guidance!
+
+    2. **Review the code you wrote:**
+       - Read through each file again
+       - Make sure you understand every line
+       - Try to explain it to someone else (or a rubber duck!)
+
+    3. **Read the decision log:**
+       - Review why we made each technical choice
+       - Understand the trade-offs
+
+    **Suggested Next Features to Build:**
+
+    Easy (reinforce what you learned):
+    - User login (similar to registration)
+    - User profile page (read data from database)
+    - Update user profile (update data in database)
+
+    Medium (learn new concepts):
+    - Password reset flow (learn about tokens and emails)
+    - User roles (learn about authorization)
+    - File upload (learn about multipart forms)
+
+    Advanced (challenge yourself):
+    - Real-time notifications (learn about WebSockets)
+    - Search functionality (learn about complex queries)
+    - Pagination (learn about LIMIT/OFFSET)
+
+    **Learning Resources:**
+
+    Go:
+    - Tour of Go: https://go.dev/tour/
+    - Effective Go: https://go.dev/doc/effective_go
+    - Go by Example: https://gobyexample.com/
+
+    Svelte:
+    - Svelte Tutorial: https://learn.svelte.dev/
+    - Svelte 5 Runes: https://svelte-5-preview.vercel.app/docs/runes
+
+    Clean Architecture:
+    - Blog post: https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html
+
+    ## 💬 Final Thoughts
+
+    You just did something that many people never do: you built a REAL feature
+    from scratch using professional patterns and best practices.
+
+    Most beginners:
+    - Copy code without understanding it ❌
+    - Skip testing ❌
+    - Don't learn architecture ❌
+    - Give up when it gets hard ❌
+
+    You:
+    - Understood every line of code you wrote ✅
+    - Wrote comprehensive tests ✅
+    - Learned Clean Architecture ✅
+    - Pushed through challenges ✅
+
+    This is how senior developers are made. Keep building, keep learning,
+    keep asking 'why?'. You're on the right path! 🌟
+
+    ---
+
+    **Achievement Unlocked: Full-Stack Feature Implementation! 🏆**
+
+    You are now a developer who can:
+    - Design database schemas
+    - Write backend business logic
+    - Create REST APIs
+    - Build interactive UIs
+    - Write tests
+    - Deploy features
+
+    Welcome to the world of software engineering. Now go build something amazing! 🚀"
+
+  output: comprehensive_learning_summary
+  format: markdown_with_emojis
+
+step_10_ask_for_feedback:
+  name: Collect Feedback for Improvement
+  action: |
+    "📊 Quick Feedback (Optional but Helpful!)
+
+    To help me improve the teaching experience, can you answer these quick questions?
+
+    1. **Pace: Was the explanation pace...**
+       - Too slow (too much detail)
+       - Just right (good balance)
+       - Too fast (not enough detail)
+
+    2. **Clarity: Were the explanations...**
+       - Very clear (I understood everything)
+       - Mostly clear (a few confusing parts)
+       - Often confusing (needed more explanation)
+
+    3. **Analogies: Did the analogies help?**
+       - Yes, they made concepts click!
+       - Somewhat helpful
+       - Not really, prefer technical explanations
+
+    4. **What was MOST helpful:**
+       - Code comments (inline explanations)
+       - Analogies (restaurant, car, etc.)
+       - Before/after examples
+       - Visual diagrams
+       - Step-by-step breakdowns
+
+    5. **What was LEAST helpful:**
+       - (same options)
+
+    6. **What should I improve?**
+       - (open text)
+
+    Your feedback helps me teach better! 🙏"
+
+  output: user_feedback
+  optional: true
+
+@success_criteria
+feature_implemented: Code is working and tested
+all_concepts_explained: User understands what they built
+learning_objectives_met: User can explain the architecture and patterns
+no_confusion: User's questions were answered satisfactorily
+positive_experience: User feels accomplished, not overwhelmed
+
+@teaching_philosophy
+approach: Learning by doing (not passive watching)
+style: Socratic method (ask questions, guide discovery)
+tone: Encouraging, patient, never condescending
+explanations: Always include WHY, not just WHAT
+analogies: Use real-world comparisons frequently
+celebration: Celebrate every milestone, no matter how small
+mistakes: Treat as learning opportunities, not failures
+
+@differences_from_dev_story
+dev_story_workflow:
+  target: Intermediate/advanced developers
+  focus: Speed and efficiency
+  explanations: Minimal, assumes knowledge
+  guided_mode: Secondary (optional)
+
+guided_dev_story_workflow:
+  target: Absolute beginners
+  focus: Learning and understanding
+  explanations: Extensive, assumes nothing
+  guided_mode: Primary (leads entire flow)
+
+@error_handling
+user_confused:
+  action: Stop, re-explain with different analogy
+  never: Move forward if user is lost
+
+technical_error:
+  action: Explain error in plain English, debug together
+  teach: How to read error messages, how to debug
+
+user_overwhelmed:
+  action: Slow down, offer break, simplify explanations
+  check: Regularly ask "Does this make sense?"
+
+@performance
+workflow_duration: 2-4 hours (this is TEACHING, not just coding)
+breaks_recommended: After each phase (user should take breaks)
+total_steps: ~20 small steps (each teaching one concept)
+
+@integration_with_other_workflows
+context_load: Called at start (load project context)
+context_refresh: Called at end (update context with new code)
+e2e_verification: Called for final validation
+quality_gate: Called for code quality check
+
+@version_history
+1.0.0: Initial version - comprehensive teaching workflow for absolute beginners

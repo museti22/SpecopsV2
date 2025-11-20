@@ -1,0 +1,1839 @@
+@specops/workflow
+version: 1.0.0
+id: interactive-architecture
+name: Interactive Architecture Design (Educational)
+category: design_learning
+priority: HIGH
+
+@description
+Educational architecture design workflow that teaches architectural thinking while designing the system. Unlike architecture.toon (fast, expert-driven), this workflow uses guided-mode to teach WHY behind architectural decisions through interactive questions and visual explanations.
+
+@trigger
+event: User wants to design architecture with guidance
+command: /interactive-architecture or "design architecture" or "help me design the system"
+context_required: Project description or product brief
+
+@target_audience
+primary: Beginners learning software architecture
+secondary: Intermediates learning Clean Architecture
+not_for: Experts who just want quick architecture decisions
+
+@inputs
+project_context:
+  source: Product brief, user description, or project idea
+  required_fields: [project_description, main_features]
+  optional_fields: [tech_stack_preferences, constraints, team_size]
+
+learning_goals:
+  what_to_learn: Architecture patterns, design decisions, trade-offs
+  depth: Beginner (explain everything) or Intermediate (moderate detail)
+
+@outputs
+architecture_document:
+  architecture_overview: High-level system design
+  layer_breakdown: Domain, Application, Infrastructure, Presentation
+  component_diagrams: Visual representations with explanations
+  data_flow_diagrams: How data flows through the system
+  decision_records: ADRs with educational context
+
+educational_artifacts:
+  architecture_patterns_explained: Clean Architecture, DDD, etc.
+  trade_offs_discussed: Why we chose X over Y
+  anti_patterns_to_avoid: What NOT to do
+  glossary: Architecture terms explained
+
+@expert_integration
+primary_teacher: guided-mode (leads entire workflow)
+consultation_mode: interactive_teaching
+supporting_experts: [arch-enforcer, go-expert, svelte-expert, postgres-expert]
+expert_role: Validate decisions and suggest best practices
+teaching_style: socratic_method (ask questions, explore trade-offs)
+
+@workflow_steps
+
+step_0_welcome_and_explain_architecture:
+  name: Welcome & Explain What Architecture Means
+  action: |
+    guided-mode introduces architecture:
+
+    "👋 Welcome to Interactive Architecture Design!
+
+    Before we design your system, let's talk about what 'architecture' actually means.
+
+    **What is Software Architecture?**
+
+    Think of it like designing a house 🏠:
+
+    - **Architecture = Blueprint**
+      You wouldn't build a house without blueprints, right?
+      Same with software - architecture is the blueprint.
+
+    - **Architect's Job:**
+      - Where do rooms go? (Where does code live?)
+      - How do rooms connect? (How do components communicate?)
+      - What materials to use? (What technologies to use?)
+      - How to make it maintainable? (Can you renovate easily?)
+
+    **Why Architecture Matters:**
+
+    Bad architecture = Technical debt (like building on quicksand)
+    - Hard to add features (every change breaks something)
+    - Hard to test (components too tangled)
+    - Hard to understand (new developers are lost)
+    - Hard to scale (can't handle more users)
+
+    Good architecture = Solid foundation
+    - Easy to add features (plug-and-play components)
+    - Easy to test (components isolated)
+    - Easy to understand (clear structure)
+    - Easy to scale (just add more servers)
+
+    **What We'll Design Today:**
+
+    1. **Layers** - How to organize code (Clean Architecture)
+    2. **Components** - What pieces you need (entities, use cases, repositories)
+    3. **Data Flow** - How information moves through the system
+    4. **Patterns** - Proven solutions to common problems
+    5. **Trade-offs** - Why we chose X over Y
+
+    **How This Works:**
+
+    I'll ask you questions about your project, and together we'll make
+    architectural decisions. I'll explain the options, trade-offs, and
+    best practices. By the end, you'll have:
+
+    - ✅ Architecture document (blueprint for development)
+    - ✅ Component diagrams (visual representations)
+    - ✅ ADRs (Architecture Decision Records - explains WHY)
+    - ✅ Understanding of architectural patterns
+
+    **My promise:**
+    - I'll explain every architectural term
+    - I'll show you the WHY behind decisions
+    - I'll use analogies to make concepts concrete
+    - I'll guide you, but YOU make the final decisions
+
+    Ready to design a solid architecture? 🏗️"
+
+  output: architecture_introduction_complete
+
+step_1_understand_the_project:
+  name: Understand Project Through Questions
+  action: |
+    guided-mode asks discovery questions:
+
+    "📋 Step 1: Understanding Your Project
+
+    Before we can design the architecture, I need to understand what you're building.
+    Let me ask you some questions. There are no wrong answers - just think through them!
+
+    **🎯 Core Purpose:**
+
+    Q1: In one sentence, what does your project do?
+        Example: 'A blog where users can write and publish articles'
+
+    Q2: Who are the main users?
+        Example: 'Writers (create content) and Readers (consume content)'
+
+    Q3: What are the top 3 most important features?
+        Example: 1) Write/edit articles, 2) Publish articles, 3) Read articles
+
+    **📊 Scale & Performance:**
+
+    Q4: How many users will you have?
+        - Just me (learning project)
+        - Small team (10-100 users)
+        - Public app (1,000-10,000 users)
+        - Large scale (100,000+ users)
+
+        Why this matters: Affects caching, database, scaling strategies
+
+    Q5: Do users expect real-time updates?
+        - No (regular page loads are fine)
+        - Sometimes (nice to have)
+        - Yes (critical - like chat app)
+
+        Why this matters: Real-time = WebSockets, complexity increases
+
+    **🔒 Security & Data:**
+
+    Q6: What kind of data will you store?
+        - Public only (blog posts, comments)
+        - Private user data (profiles, preferences)
+        - Sensitive data (passwords, payments, health data)
+
+        Why this matters: Affects security requirements, encryption, compliance
+
+    Q7: Do you need user authentication?
+        - No (public read-only site)
+        - Yes, simple (email + password)
+        - Yes, complex (OAuth, 2FA, roles)
+
+        Why this matters: Affects architecture layers and security patterns
+
+    **🛠️ Technical Constraints:**
+
+    Q8: Are you stuck with any specific technologies?
+        - No constraints (we can choose anything)
+        - Must use X database / Y framework
+        - Must integrate with Z service
+
+        Why this matters: Constraints affect our architectural choices
+
+    Q9: What's your team situation?
+        - Solo developer (it's just me)
+        - Small team (2-5 developers)
+        - Large team (6+ developers)
+
+        Why this matters: Affects modularity, API contracts, communication
+
+    **Based on your answers, I'll recommend the right architecture patterns! 🎯**"
+
+    WAIT for user answers, ask follow-up questions if needed
+
+  output: project_understanding
+  teaching_concepts: [requirements_gathering, architectural_drivers]
+
+step_2_introduce_clean_architecture:
+  name: Teach Clean Architecture Principles
+  action: |
+    guided-mode teaches Clean Architecture:
+
+    "🏛️ Step 2: Clean Architecture - The Foundation
+
+    Based on your project, I recommend **Clean Architecture** (also called
+    Hexagonal Architecture or Onion Architecture).
+
+    Let me explain what this means...
+
+    **🧅 The Onion Model:**
+
+    Imagine your code as an onion with 4 layers:
+
+    ```
+    ┌─────────────────────────────────────────┐
+    │  Presentation (Outer)                   │  🎭 User Interface
+    │  ┌───────────────────────────────────┐  │
+    │  │  Infrastructure                   │  │  🔌 Database, APIs
+    │  │  ┌─────────────────────────────┐  │  │
+    │  │  │  Application                │  │  │  👨‍🍳 Use Cases
+    │  │  │  ┌───────────────────────┐  │  │  │
+    │  │  │  │  Domain (Core)        │  │  │  │  🔪 Business Rules
+    │  │  │  │                       │  │  │  │
+    │  │  │  └───────────────────────┘  │  │  │
+    │  │  └─────────────────────────────┘  │  │
+    │  └───────────────────────────────────┘  │
+    └─────────────────────────────────────────┘
+
+    Dependencies point INWARD (outer layers depend on inner layers)
+    ```
+
+    **📚 Layer 1: Domain (The Heart) 🔪**
+
+    What: Your business entities and rules
+    Examples: User, Article, Comment
+    Contains: Entities, value objects, business logic
+
+    Restaurant analogy: Recipes and cooking rules
+    - How to make a burger (business logic)
+    - What makes a burger valid (validation rules)
+    - Doesn't care about WHERE it's cooked (kitchen/grill)
+
+    Code example:
+    - User.go → User entity with validation rules
+    - Business rules like 'password must be 8+ characters'
+    - NO imports of database, framework, or external libraries
+
+    Why pure? So it can be tested without database, HTTP, or anything external
+
+    **📚 Layer 2: Application (The Orchestrator) 👨‍🍳**
+
+    What: Use cases that orchestrate domain entities
+    Examples: CreateUser, PublishArticle, DeleteComment
+    Contains: Use case classes, application-specific business rules
+
+    Restaurant analogy: Head chef coordinating
+    - Takes order (input)
+    - Uses recipes (domain entities)
+    - Coordinates cooking steps
+    - Serves dish (output)
+
+    Code example:
+    - CreateUserUseCase.go → Orchestrates user creation
+    - Calls domain validation
+    - Calls repository to save
+    - Returns result
+
+    Why separate? Use cases can be reused (call from API, CLI, cron job)
+
+    **📚 Layer 3: Infrastructure (The Tools) 🔌**
+
+    What: External concerns (database, APIs, file system)
+    Examples: PostgreSQL repository, Email service, S3 storage
+    Contains: Repository implementations, external service adapters
+
+    Restaurant analogy: Kitchen equipment
+    - Ovens, fridges, suppliers
+    - Can be swapped (gas oven → electric oven)
+    - Recipes don't care which oven you use
+
+    Code example:
+    - UserRepositoryPostgres.go → Saves users to PostgreSQL
+    - Implements UserRepository interface (defined in domain)
+    - Can be swapped for UserRepositoryMongoDB easily
+
+    Why abstracted? Easy to swap implementations (testing, migration)
+
+    **📚 Layer 4: Presentation (The Face) 🎭**
+
+    What: User-facing interfaces (HTTP API, Web UI, CLI)
+    Examples: HTTP handlers, Svelte components, GraphQL resolvers
+    Contains: Controllers, views, serializers
+
+    Restaurant analogy: Dining room and waiters
+    - How customers interact with restaurant
+    - Takes orders → passes to kitchen
+    - Brings food → serves to customer
+
+    Code example:
+    - UserHandler.go → HTTP endpoint for user operations
+    - +page.svelte → UI component for registration
+    - Calls use cases, returns responses
+
+    Why separate? UI can change (REST API → GraphQL) without touching business logic
+
+    **🎯 The Magic: Dependency Inversion**
+
+    Key principle: Dependencies point INWARD
+
+    ```
+    ✅ GOOD:
+    Presentation → Application → Domain
+    Infrastructure → Domain (implements domain interfaces)
+
+    ❌ BAD:
+    Domain → Infrastructure (domain knows about database)
+    Application → Presentation (use case knows about HTTP)
+    ```
+
+    **Why This Pattern?**
+
+    1. **Testability** 🧪
+       - Test business logic without database
+       - Test use cases with mock repositories
+       - Fast tests (no I/O)
+
+    2. **Flexibility** 🔄
+       - Swap PostgreSQL for MongoDB (just change infrastructure)
+       - Add GraphQL alongside REST (just add presentation layer)
+       - Change frameworks without touching business logic
+
+    3. **Maintainability** 🛠️
+       - Business logic isolated and clear
+       - Each layer has ONE responsibility
+       - New developers understand structure quickly
+
+    4. **Scalability** 📈
+       - Can scale layers independently
+       - Can split into microservices later
+       - Can optimize performance per layer
+
+    **Real-World Example:**
+
+    Let's say you're building user registration:
+
+    1. **Domain:** User entity with validation (email format, password strength)
+    2. **Application:** CreateUserUseCase orchestrates (validate → hash password → save)
+    3. **Infrastructure:** PostgreSQL repository saves user to database
+    4. **Presentation:** HTTP handler receives POST request, calls use case, returns JSON
+
+    If you later want to:
+    - Swap PostgreSQL for MongoDB? → Change infrastructure only
+    - Add CLI tool? → Add presentation layer, reuse use cases
+    - Add GraphQL? → Add presentation layer, reuse use cases
+    - Business rule change? → Change domain only
+
+    **Does this architecture make sense for your project?**
+
+    For your project ({project_type}), Clean Architecture is:
+    - ✅ Recommended because: {reasons_based_on_project}
+    - ⚠️ Considerations: {potential_concerns}
+
+    Questions about Clean Architecture before we continue? 🤔"
+
+  output: clean_architecture_understood
+  teaching_concepts: [clean_architecture, layered_architecture, separation_of_concerns]
+  visual_aids: [onion_diagram, dependency_flow]
+
+step_3_design_domain_layer:
+  name: Design Domain Layer (Entities & Business Rules)
+  action: |
+    guided-mode guides domain design:
+
+    "🔪 Step 3: Designing the Domain Layer (The Heart)
+
+    Now let's design your domain - the core business entities and rules.
+
+    **What We'll Define:**
+    1. Entities (what 'things' exist in your domain?)
+    2. Value Objects (important concepts that aren't entities)
+    3. Business Rules (what rules govern these entities?)
+    4. Interfaces (what operations do we need?)
+
+    **Let's start with entities:**
+
+    Based on your project ({features}), I see these potential entities:
+
+    {for each identified entity}
+      **{Entity Name}** (e.g., User, Article, Comment)
+
+      Let me ask you some questions about {Entity}:
+
+      Q1: What information does {Entity} have?
+          Example: User has email, password, name, createdAt
+
+      Q2: What can {Entity} do? (behaviors)
+          Example: User can HashPassword(), ValidateEmail()
+
+      Q3: What rules govern {Entity}? (business rules)
+          Example: User email must be unique, password must be 8+ chars
+
+      Q4: How does {Entity} relate to other entities?
+          Example: User has many Articles, Article belongs to User
+
+      Q5: What makes {Entity} valid?
+          Example: User is valid if email is not empty and password is hashed
+
+    **Let's design the User entity together:**
+
+    Based on your answers, here's what I recommend:
+
+    ```go
+    // domain/user.go
+    package domain
+
+    import (
+        \"time\"
+        \"errors\"
+    )
+
+    // User is a domain entity representing a system user
+    // This is the CORE of our business logic - pure, no dependencies
+    type User struct {
+        // Fields (data)
+        ID        string    // Unique identifier (UUID)
+        Email     string    // User's email (unique, for login)
+        Password  string    // Hashed password (NEVER plain text)
+        Name      string    // Display name
+        CreatedAt time.Time // When user registered
+
+        // Future: Add more fields as needed
+        // UpdatedAt time.Time
+        // IsActive bool
+        // Role string
+    }
+
+    // Business rules as constants
+    const (
+        MinPasswordLength = 8
+        MaxEmailLength    = 255
+    )
+
+    // Domain errors (custom, descriptive)
+    var (
+        ErrEmailRequired       = errors.New(\"email is required\")
+        ErrEmailInvalid        = errors.New(\"email format is invalid\")
+        ErrPasswordTooShort    = errors.New(\"password must be at least 8 characters\")
+        ErrPasswordHashFailed  = errors.New(\"failed to hash password\")
+    )
+
+    // NewUser creates a new valid User (constructor pattern)
+    // This enforces business rules at creation time
+    func NewUser(email, password, name string) (*User, error) {
+        // Business Rule 1: Email is required
+        if email == \"\" {
+            return nil, ErrEmailRequired
+        }
+
+        // Business Rule 2: Password length
+        if len(password) < MinPasswordLength {
+            return nil, ErrPasswordTooShort
+        }
+
+        user := &User{
+            Email:     email,
+            Name:      name,
+            CreatedAt: time.Now(),
+        }
+
+        // Hash password (business logic)
+        if err := user.HashPassword(password); err != nil {
+            return nil, err
+        }
+
+        return user, nil
+    }
+
+    // HashPassword is a domain behavior (method)
+    // Business logic: passwords must always be hashed
+    func (u *User) HashPassword(password string) error {
+        // Use bcrypt (industry standard)
+        hashedPassword, err := bcrypt.GenerateFromPassword(
+            []byte(password),
+            12, // cost factor
+        )
+        if err != nil {
+            return ErrPasswordHashFailed
+        }
+
+        u.Password = string(hashedPassword)
+        return nil
+    }
+
+    // ValidateEmail checks if email format is valid
+    // Business rule: email must follow standard format
+    func (u *User) ValidateEmail() error {
+        // Simple regex for email validation
+        // In production, use a library like govalidator
+        if !emailRegex.MatchString(u.Email) {
+            return ErrEmailInvalid
+        }
+        return nil
+    }
+    ```
+
+    **What We Just Designed:**
+
+    ✅ Entity structure (fields that define a User)
+    ✅ Business rules (password length, email required)
+    ✅ Constructor (NewUser enforces rules)
+    ✅ Behaviors (HashPassword, ValidateEmail)
+    ✅ Domain errors (descriptive, custom)
+
+    **Key Architectural Decisions:**
+
+    1. **Why constructor pattern (NewUser)?**
+       - Ensures users are ALWAYS created in valid state
+       - Can't create user with invalid data
+       - Centralizes validation logic
+
+    2. **Why methods on User (HashPassword)?**
+       - Business logic belongs with the data (OOP principle)
+       - Easy to test (just test User entity)
+       - Clear responsibility (User knows how to hash its own password)
+
+    3. **Why custom errors?**
+       - Better error messages (\"password too short\" vs \"invalid input\")
+       - Easier to handle specific errors
+       - Better user experience
+
+    4. **Why no database tags here?**
+       - Domain is PURE (no dependencies)
+       - Database concerns belong in infrastructure
+       - Easy to test without database
+
+    **Now let's design the repository interface:**
+
+    The domain defines WHAT operations we need, not HOW to do them:
+
+    ```go
+    // domain/user_repository.go
+    package domain
+
+    // UserRepository defines operations for user persistence
+    // This is an INTERFACE - just the contract, not implementation
+    // Infrastructure layer will implement this
+    type UserRepository interface {
+        // Create saves a new user
+        Create(user *User) error
+
+        // FindByID retrieves user by ID
+        FindByID(id string) (*User, error)
+
+        // FindByEmail retrieves user by email
+        FindByEmail(email string) (*User, error)
+
+        // Update modifies existing user
+        Update(user *User) error
+
+        // Delete removes user
+        Delete(id string) error
+
+        // Future: Add more as needed
+        // FindAll(limit, offset int) ([]*User, error)
+        // Count() (int, error)
+    }
+    ```
+
+    **Why define interface in domain?**
+
+    This is **Dependency Inversion Principle** (the 'D' in SOLID):
+    - Domain defines WHAT it needs (interface)
+    - Infrastructure implements HOW to do it (PostgreSQL, MongoDB, etc.)
+    - Domain doesn't depend on infrastructure
+    - Infrastructure depends on domain
+
+    Analogy: Recipe (domain) says \"I need storage\" (interface).
+              Kitchen (infrastructure) provides fridge, pantry, freezer (implementations).
+              Recipe doesn't care which one you use!
+
+    **Questions to check understanding:**
+
+    Q: Where does User entity live?
+    A: domain/ folder (core business logic)
+
+    Q: Where does UserRepository interface live?
+    A: domain/ folder (domain defines what it needs)
+
+    Q: Where does actual database code live?
+    A: infrastructure/ folder (we'll design that next!)
+
+    Q: Can I test User entity without database?
+    A: Yes! It's pure Go code with no dependencies
+
+    Ready to design the other entities? Or questions first? 🤔"
+
+    REPEAT for each major entity
+
+  output: domain_layer_designed
+  teaching_concepts: [entities, value_objects, business_rules, repository_pattern]
+
+step_4_design_application_layer:
+  name: Design Application Layer (Use Cases)
+  action: |
+    guided-mode guides use case design:
+
+    "👨‍🍳 Step 4: Designing the Application Layer (Use Cases)
+
+    Now that we have our domain (entities + rules), let's design the
+    APPLICATION layer - the use cases.
+
+    **What is a Use Case?**
+
+    Think of each use case as a user action or story:
+    - 'As a user, I want to register' → CreateUserUseCase
+    - 'As a user, I want to login' → LoginUserUseCase
+    - 'As a user, I want to update profile' → UpdateUserProfileUseCase
+
+    One use case = one user action!
+
+    **Use Case Responsibilities:**
+
+    1. Orchestrate domain entities
+    2. Call repositories to persist data
+    3. Enforce application-specific rules
+    4. Handle errors gracefully
+    5. Return results
+
+    **Let's design CreateUserUseCase:**
+
+    Based on your feature 'user registration', here's the use case:
+
+    ```go
+    // application/usecases/create_user.go
+    package usecases
+
+    import (
+        \"yourproject/domain\"
+    )
+
+    // CreateUserUseCase handles user registration
+    // This is application-specific business logic
+    type CreateUserUseCase struct {
+        userRepo domain.UserRepository
+        // Future: Add more dependencies
+        // emailService EmailService
+        // eventBus EventBus
+    }
+
+    // NewCreateUserUseCase creates the use case with dependencies
+    // This is DEPENDENCY INJECTION - dependencies passed in, not created inside
+    func NewCreateUserUseCase(userRepo domain.UserRepository) *CreateUserUseCase {
+        return &CreateUserUseCase{
+            userRepo: userRepo,
+        }
+    }
+
+    // Input defines what data we need to create a user
+    type CreateUserInput struct {
+        Email    string
+        Password string
+        Name     string
+    }
+
+    // Output defines what we return after creating user
+    type CreateUserOutput struct {
+        UserID    string
+        Email     string
+        Name      string
+        CreatedAt time.Time
+    }
+
+    // Execute runs the use case (the main logic)
+    // This is where orchestration happens
+    func (uc *CreateUserUseCase) Execute(input CreateUserInput) (*CreateUserOutput, error) {
+        // Step 1: Check if user already exists (application rule)
+        // Why here? This is app-specific logic, not domain logic
+        existingUser, err := uc.userRepo.FindByEmail(input.Email)
+        if err == nil && existingUser != nil {
+            return nil, ErrUserAlreadyExists
+            // User exists = we can't register them again
+        }
+
+        // Step 2: Create domain entity (enforces domain rules)
+        user, err := domain.NewUser(input.Email, input.Password, input.Name)
+        if err != nil {
+            return nil, err
+            // Domain validation failed (password too short, etc.)
+        }
+
+        // Step 3: Persist to database
+        if err := uc.userRepo.Create(user); err != nil {
+            return nil, err
+            // Database error (connection failed, constraint violated, etc.)
+        }
+
+        // Step 4: (Future) Send welcome email
+        // if err := uc.emailService.SendWelcome(user.Email); err != nil {
+        //     // Log error but don't fail (email is not critical)
+        //     log.Error(\"Failed to send welcome email\", err)
+        // }
+
+        // Step 5: (Future) Publish event
+        // uc.eventBus.Publish(\"user.created\", user)
+
+        // Step 6: Return output (success!)
+        return &CreateUserOutput{
+            UserID:    user.ID,
+            Email:     user.Email,
+            Name:      user.Name,
+            CreatedAt: user.CreatedAt,
+        }, nil
+    }
+    ```
+
+    **What We Just Designed:**
+
+    ✅ Use case struct (holds dependencies)
+    ✅ Constructor with dependency injection
+    ✅ Input DTO (Data Transfer Object - what data we need)
+    ✅ Output DTO (what data we return)
+    ✅ Execute method (orchestrates the operation)
+
+    **Key Architectural Decisions:**
+
+    1. **Why separate Input/Output structs?**
+       - Clear contract (what goes in, what comes out)
+       - Easy to change (add fields without breaking interface)
+       - Validation in one place (validate Input)
+
+    2. **Why dependency injection?**
+       - Easy to test (inject mock repository)
+       - Flexible (swap implementations)
+       - No hidden dependencies
+
+    3. **Why check if user exists in use case, not domain?**
+       - Domain: Validates single entity (is this User valid?)
+       - Application: Enforces app-level rules (is email already taken?)
+       - Checking database = application concern
+
+    4. **Why not return User entity directly?**
+       - Output DTO = presentation-friendly (can serialize to JSON)
+       - Hides sensitive data (no password field)
+       - Decouples layers (presentation doesn't depend on domain entities)
+
+    **Use Case vs Domain - What Goes Where?**
+
+    Domain (User entity):
+    - Is password long enough? ✅
+    - Is email format valid? ✅
+    - How to hash password? ✅
+
+    Application (CreateUserUseCase):
+    - Is email already taken? ✅
+    - Should we send welcome email? ✅
+    - Should we publish event? ✅
+
+    **Pattern: Use Case Template**
+
+    Every use case follows this pattern:
+
+    ```
+    1. Validate input
+    2. Check application-level rules (often involves repository queries)
+    3. Create/modify domain entities (domain handles validation)
+    4. Persist changes (call repository)
+    5. Trigger side effects (emails, events)
+    6. Return output
+    ```
+
+    **Questions to check understanding:**
+
+    Q: Why is CreateUserUseCase in application, not domain?
+    A: It orchestrates operations and depends on infrastructure (repository)
+
+    Q: Can I test CreateUserUseCase without database?
+    A: Yes! Inject mock repository in tests
+
+    Q: Where does 'check if email exists' logic belong?
+    A: Application (requires database query, app-specific rule)
+
+    Ready to design the other use cases? 🚀"
+
+    REPEAT for each major use case
+
+  output: application_layer_designed
+  teaching_concepts: [use_cases, orchestration, dependency_injection, DTOs]
+
+step_5_design_infrastructure_layer:
+  name: Design Infrastructure Layer (Repositories, External Services)
+  action: |
+    guided-mode guides infrastructure design:
+
+    "🔌 Step 5: Designing the Infrastructure Layer (External Concerns)
+
+    Now we design how to actually IMPLEMENT the interfaces we defined in domain.
+
+    **What is Infrastructure?**
+
+    Everything that talks to the outside world:
+    - Database (PostgreSQL, MongoDB, etc.)
+    - External APIs (payment gateways, email services)
+    - File storage (S3, local files)
+    - Message queues (RabbitMQ, Kafka)
+    - Cache (Redis, Memcached)
+
+    **Key Principle:**
+
+    Infrastructure IMPLEMENTS domain interfaces.
+    Domain defines WHAT, infrastructure defines HOW.
+
+    **Let's implement UserRepository for PostgreSQL:**
+
+    Remember, domain defined this interface:
+
+    ```go
+    type UserRepository interface {
+        Create(user *User) error
+        FindByID(id string) (*User, error)
+        FindByEmail(email string) (*User, error)
+        Update(user *User) error
+        Delete(id string) error
+    }
+    ```
+
+    Now we implement it with GORM + PostgreSQL:
+
+    ```go
+    // infrastructure/persistence/user_repository_postgres.go
+    package persistence
+
+    import (
+        \"yourproject/domain\"
+        \"gorm.io/gorm\"
+    )
+
+    // UserRepositoryPostgres implements domain.UserRepository using PostgreSQL
+    // This is the concrete implementation - it knows about GORM and PostgreSQL
+    type UserRepositoryPostgres struct {
+        db *gorm.DB
+    }
+
+    // NewUserRepositoryPostgres creates the repository
+    func NewUserRepositoryPostgres(db *gorm.DB) domain.UserRepository {
+        return &UserRepositoryPostgres{db: db}
+        // Returns interface type (domain.UserRepository)
+        // This is Dependency Inversion in action!
+    }
+
+    // Create saves a new user to PostgreSQL
+    func (repo *UserRepositoryPostgres) Create(user *domain.User) error {
+        // GORM operation - infrastructure detail
+        if err := repo.db.Create(user).Error; err != nil {
+            // Handle GORM errors
+            if errors.Is(err, gorm.ErrDuplicatedKey) {
+                return domain.ErrUserAlreadyExists
+            }
+            return err
+        }
+        return nil
+    }
+
+    // FindByID retrieves user by ID from PostgreSQL
+    func (repo *UserRepositoryPostgres) FindByID(id string) (*domain.User, error) {
+        var user domain.User
+        if err := repo.db.Where(\"id = ?\", id).First(&user).Error; err != nil {
+            if errors.Is(err, gorm.ErrRecordNotFound) {
+                return nil, domain.ErrUserNotFound
+            }
+            return nil, err
+        }
+        return &user, nil
+    }
+
+    // FindByEmail retrieves user by email from PostgreSQL
+    func (repo *UserRepositoryPostgres) FindByEmail(email string) (*domain.User, error) {
+        var user domain.User
+        if err := repo.db.Where(\"email = ?\", email).First(&user).Error; err != nil {
+            if errors.Is(err, gorm.ErrRecordNotFound) {
+                return nil, domain.ErrUserNotFound
+            }
+            return nil, err
+        }
+        return &user, nil
+    }
+
+    // Update modifies existing user in PostgreSQL
+    func (repo *UserRepositoryPostgres) Update(user *domain.User) error {
+        return repo.db.Save(user).Error
+    }
+
+    // Delete removes user from PostgreSQL
+    func (repo *UserRepositoryPostgres) Delete(id string) error {
+        return repo.db.Delete(&domain.User{}, \"id = ?\", id).Error
+    }
+    ```
+
+    **What We Just Designed:**
+
+    ✅ Repository implementation (concrete, not interface)
+    ✅ GORM integration (database technology choice)
+    ✅ Error translation (GORM errors → domain errors)
+    ✅ Dependency injection (db passed in constructor)
+
+    **Key Architectural Decisions:**
+
+    1. **Why return domain.UserRepository interface, not *UserRepositoryPostgres?**
+       ```go
+       // ✅ GOOD
+       func NewUserRepositoryPostgres(db *gorm.DB) domain.UserRepository
+
+       // ❌ BAD
+       func NewUserRepositoryPostgres(db *gorm.DB) *UserRepositoryPostgres
+       ```
+       Answer: Callers depend on interface, not concrete type (Dependency Inversion!)
+
+    2. **Why translate GORM errors to domain errors?**
+       - gorm.ErrDuplicatedKey → domain.ErrUserAlreadyExists
+       - gorm.ErrRecordNotFound → domain.ErrUserNotFound
+
+       Answer: Domain errors are stable, GORM errors are implementation details.
+               If we swap GORM for raw SQL, we only change infrastructure, not domain.
+
+    3. **Why not expose *gorm.DB to application layer?**
+       Answer: Application should only know about domain.UserRepository interface.
+               This allows swapping PostgreSQL for MongoDB without touching application.
+
+    **Testing Strategy:**
+
+    You can now have TWO implementations:
+
+    1. **UserRepositoryPostgres** (production)
+       - Uses real PostgreSQL
+       - Used in production
+       - Tested with integration tests
+
+    2. **UserRepositoryInMemory** (testing)
+       - Uses a map[string]*User
+       - Used in unit tests
+       - Fast, no database needed
+
+    Both implement the same interface, so application layer doesn't care!
+
+    **The Magic of Dependency Inversion:**
+
+    ```go
+    // Production
+    repo := persistence.NewUserRepositoryPostgres(db)
+    useCase := usecases.NewCreateUserUseCase(repo)
+
+    // Testing
+    repo := mocks.NewUserRepositoryMock()
+    useCase := usecases.NewCreateUserUseCase(repo)
+    // Same use case, different repository!
+    ```
+
+    **Questions to check understanding:**
+
+    Q: Where does UserRepositoryPostgres live?
+    A: infrastructure/persistence/ (external concern)
+
+    Q: Can I swap PostgreSQL for MongoDB?
+    A: Yes! Just create UserRepositoryMongo implementing same interface
+
+    Q: Does application layer know about GORM?
+    A: No! It only knows about domain.UserRepository interface
+
+    Ready to move to presentation layer? 🎭"
+
+  output: infrastructure_layer_designed
+  teaching_concepts: [repository_pattern, dependency_inversion, error_translation]
+
+step_6_design_presentation_layer:
+  name: Design Presentation Layer (API, UI)
+  action: |
+    guided-mode guides presentation design:
+
+    "🎭 Step 6: Designing the Presentation Layer (How Users Interact)
+
+    Final layer! This is where users interact with your system.
+
+    **What is Presentation?**
+
+    The layer that:
+    - Receives requests (HTTP, CLI, GraphQL, gRPC)
+    - Calls use cases
+    - Returns responses (JSON, HTML, XML)
+
+    **For your project, we'll have two parts:**
+
+    1. **Backend API** (Go + Fiber) - HTTP endpoints
+    2. **Frontend UI** (Svelte + SvelteKit) - Web interface
+
+    **Let's design the HTTP handler:**
+
+    ```go
+    // presentation/http/handlers/user_handler.go
+    package handlers
+
+    import (
+        \"yourproject/application/usecases\"
+        \"github.com/gofiber/fiber/v3\"
+    )
+
+    // UserHandler handles HTTP requests for user operations
+    // This is a THIN layer - just translates HTTP to use cases
+    type UserHandler struct {
+        createUserUseCase *usecases.CreateUserUseCase
+        // Future: Add more use cases
+        // loginUserUseCase *usecases.LoginUserUseCase
+    }
+
+    // NewUserHandler creates the handler with dependencies
+    func NewUserHandler(createUserUseCase *usecases.CreateUserUseCase) *UserHandler {
+        return &UserHandler{
+            createUserUseCase: createUserUseCase,
+        }
+    }
+
+    // RegisterRoutes registers HTTP routes
+    // This is where we map URLs to handlers
+    func (h *UserHandler) RegisterRoutes(app *fiber.App) {
+        users := app.Group(\"/api/users\")
+        users.Post(\"/register\", h.Register)
+        // Future:
+        // users.Post(\"/login\", h.Login)
+        // users.Get(\"/:id\", h.GetUser)
+    }
+
+    // Register handles user registration requests
+    // POST /api/users/register
+    func (h *UserHandler) Register(c *fiber.Ctx) error {
+        // Step 1: Parse request body
+        var req RegisterRequest
+        if err := c.BodyParser(&req); err != nil {
+            return c.Status(400).JSON(fiber.Map{
+                \"error\": \"Invalid request body\",
+            })
+        }
+
+        // Step 2: Validate request (presentation-level validation)
+        if err := req.Validate(); err != nil {
+            return c.Status(400).JSON(fiber.Map{
+                \"error\": err.Error(),
+            })
+        }
+
+        // Step 3: Call use case (business logic happens here!)
+        output, err := h.createUserUseCase.Execute(usecases.CreateUserInput{
+            Email:    req.Email,
+            Password: req.Password,
+            Name:     req.Name,
+        })
+
+        // Step 4: Handle errors (translate domain/app errors to HTTP status codes)
+        if err != nil {
+            switch err {
+            case domain.ErrUserAlreadyExists:
+                return c.Status(409).JSON(fiber.Map{\"error\": \"Email already in use\"})
+            case domain.ErrPasswordTooShort:
+                return c.Status(400).JSON(fiber.Map{\"error\": \"Password too short\"})
+            default:
+                // Unknown error = 500
+                return c.Status(500).JSON(fiber.Map{\"error\": \"Internal server error\"})
+            }
+        }
+
+        // Step 5: Return success response
+        return c.Status(201).JSON(RegisterResponse{
+            UserID:    output.UserID,
+            Email:     output.Email,
+            Name:      output.Name,
+            CreatedAt: output.CreatedAt,
+        })
+    }
+
+    // RegisterRequest defines the HTTP request structure
+    type RegisterRequest struct {
+        Email    string `json:\"email\"`
+        Password string `json:\"password\"`
+        Name     string `json:\"name\"`
+    }
+
+    // Validate checks request is valid (HTTP-level validation)
+    func (r *RegisterRequest) Validate() error {
+        if r.Email == \"\" {
+            return errors.New(\"email is required\")
+        }
+        if r.Password == \"\" {
+            return errors.New(\"password is required\")
+        }
+        // More validation...
+        return nil
+    }
+
+    // RegisterResponse defines the HTTP response structure
+    type RegisterResponse struct {
+        UserID    string    `json:\"user_id\"`
+        Email     string    `json:\"email\"`
+        Name      string    `json:\"name\"`
+        CreatedAt time.Time `json:\"created_at\"`
+    }
+    ```
+
+    **Key Architectural Decisions:**
+
+    1. **Why is handler so thin?**
+       Answer: Handler ONLY handles HTTP concerns:
+       - Parse request
+       - Validate format
+       - Call use case
+       - Translate errors
+       - Return response
+
+       ALL business logic lives in use case!
+
+    2. **Why separate Request/Response structs?**
+       Answer:
+       - Request = what client sends (may have extra fields, validation)
+       - Output = what use case returns (domain-focused)
+       - Response = what client receives (API contract)
+
+       These can differ! Example:
+       - Request has \"password\" field
+       - Response NEVER has \"password\" field (security!)
+
+    3. **Why not return domain.User directly?**
+       Answer: Decoupling + Security
+       - Domain entity may have internal fields
+       - Response struct = public API contract
+       - Can change domain without breaking API
+
+    **Frontend (Svelte) Design:**
+
+    ```svelte
+    <!-- routes/register/+page.svelte -->
+    <script>
+        import { goto } from '$app/navigation';
+
+        // Reactive state (Svelte 5)
+        let email = $state('');
+        let password = $state('');
+        let name = $state('');
+        let error = $state('');
+        let loading = $state(false);
+
+        // Handle form submission
+        async function handleRegister() {
+            loading = true;
+            error = '';
+
+            try {
+                const response = await fetch('/api/users/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password, name })
+                });
+
+                if (!response.ok) {
+                    const data = await response.json();
+                    error = data.error;
+                    return;
+                }
+
+                // Success! Redirect to dashboard
+                goto('/dashboard');
+            } catch (err) {
+                error = 'Network error. Please try again.';
+            } finally {
+                loading = false;
+            }
+        }
+    </script>
+
+    <div class=\"register-form\">
+        <h1>Register</h1>
+
+        {#if error}
+            <div class=\"error\">{error}</div>
+        {/if}
+
+        <form onsubmit={handleRegister}>
+            <input
+                type=\"email\"
+                bind:value={email}
+                placeholder=\"Email\"
+                required
+            />
+
+            <input
+                type=\"password\"
+                bind:value={password}
+                placeholder=\"Password\"
+                minlength=\"8\"
+                required
+            />
+
+            <input
+                type=\"text\"
+                bind:value={name}
+                placeholder=\"Name\"
+                required
+            />
+
+            <button type=\"submit\" disabled={loading}>
+                {loading ? 'Registering...' : 'Register'}
+            </button>
+        </form>
+    </div>
+    ```
+
+    **Architecture Summary - Full Flow:**
+
+    ```
+    User fills form → Svelte component
+                   → POST /api/users/register
+                   → UserHandler.Register()
+                   → CreateUserUseCase.Execute()
+                   → domain.NewUser() [validates]
+                   → UserRepository.Create() [saves to PostgreSQL]
+                   → Returns success
+                   → Handler returns 201 JSON
+                   → Svelte redirects to dashboard
+    ```
+
+    **Questions to check understanding:**
+
+    Q: Where does HTTP logic live?
+    A: Presentation layer (handlers)
+
+    Q: Where does business logic live?
+    A: Application layer (use cases) and Domain layer (entities)
+
+    Q: Can I add GraphQL alongside REST?
+    A: Yes! Just create GraphQL resolvers that call the same use cases
+
+    Ready to see the final architecture diagram? 📊"
+
+  output: presentation_layer_designed
+  teaching_concepts: [thin_controllers, http_handlers, api_design]
+
+step_7_generate_architecture_diagram:
+  name: Generate Visual Architecture Diagram
+  action: |
+    guided-mode generates visual diagram:
+
+    "📊 Step 7: Your Complete Architecture Diagram
+
+    Here's the visual representation of what we just designed:
+
+    ```
+    ┌────────────────────────────────────────────────────────────────┐
+    │                     PRESENTATION LAYER                          │
+    │                                                                 │
+    │  ┌──────────────────────┐      ┌──────────────────────────┐   │
+    │  │   Frontend (UI)      │      │   Backend (API)          │   │
+    │  │                      │      │                          │   │
+    │  │  Svelte Components   │◄────►│  HTTP Handlers           │   │
+    │  │  - Register.svelte   │ HTTP │  - UserHandler           │   │
+    │  │  - Login.svelte      │      │  - ArticleHandler        │   │
+    │  │  - Dashboard.svelte  │      │                          │   │
+    │  └──────────────────────┘      └──────────┬───────────────┘   │
+    │                                            │                   │
+    └────────────────────────────────────────────┼───────────────────┘
+                                                 │ calls
+                                                 ▼
+    ┌────────────────────────────────────────────────────────────────┐
+    │                    APPLICATION LAYER                            │
+    │                                                                 │
+    │  ┌──────────────────────────────────────────────────────────┐  │
+    │  │                    Use Cases                             │  │
+    │  │  - CreateUserUseCase                                     │  │
+    │  │  - LoginUserUseCase                                      │  │
+    │  │  - UpdateUserProfileUseCase                              │  │
+    │  │  - CreateArticleUseCase                                  │  │
+    │  └──────────────────┬───────────────────────────────────────┘  │
+    │                     │ orchestrates                             │
+    └─────────────────────┼──────────────────────────────────────────┘
+                          │
+                          ▼
+    ┌────────────────────────────────────────────────────────────────┐
+    │                      DOMAIN LAYER (CORE)                        │
+    │                                                                 │
+    │  ┌────────────────────┐        ┌────────────────────────────┐  │
+    │  │    Entities        │        │    Repository Interfaces   │  │
+    │  │  - User            │        │  - UserRepository          │  │
+    │  │  - Article         │        │  - ArticleRepository       │  │
+    │  │  - Comment         │        │                            │  │
+    │  └────────────────────┘        └────────────────────────────┘  │
+    │                                                                 │
+    │  Business Rules:                                                │
+    │  - Password must be 8+ chars                                    │
+    │  - Email must be unique                                         │
+    │  - Articles must have non-empty title                           │
+    │                                                                 │
+    └─────────────────────────────────────────────────────────────────┘
+                          ▲
+                          │ implements
+                          │
+    ┌─────────────────────┼──────────────────────────────────────────┐
+    │                     │        INFRASTRUCTURE LAYER               │
+    │                                                                 │
+    │  ┌──────────────────┴──────────────────────────────────────┐   │
+    │  │           Repository Implementations                     │   │
+    │  │  - UserRepositoryPostgres (uses GORM)                    │   │
+    │  │  - ArticleRepositoryPostgres (uses GORM)                 │   │
+    │  └──────────────────┬──────────────────────────────────────┘   │
+    │                     │                                           │
+    │  ┌──────────────────▼──────────────────────────────────────┐   │
+    │  │                PostgreSQL Database                       │   │
+    │  │  Tables: users, articles, comments                       │   │
+    │  └──────────────────────────────────────────────────────────┘   │
+    │                                                                 │
+    └─────────────────────────────────────────────────────────────────┘
+
+    Dependencies flow: Presentation → Application → Domain ← Infrastructure
+    ```
+
+    **Data Flow Example: User Registration**
+
+    ```
+    1. User fills form in Svelte
+       │
+       ▼
+    2. POST /api/users/register
+       │
+       ▼
+    3. UserHandler.Register()
+       - Parses request
+       - Validates HTTP data
+       │
+       ▼
+    4. CreateUserUseCase.Execute()
+       - Checks if user exists (calls repo)
+       - Creates User entity
+       │
+       ▼
+    5. domain.NewUser()
+       - Validates business rules
+       - Hashes password
+       │
+       ▼
+    6. UserRepository.Create()
+       │
+       ▼
+    7. UserRepositoryPostgres.Create()
+       - GORM saves to PostgreSQL
+       │
+       ▼
+    8. PostgreSQL
+       - INSERT INTO users...
+       │
+       ▼
+    9. Success ← ← ← ← ← ← ← ←
+       - PostgreSQL returns
+       - Repository returns
+       - Use case returns output
+       - Handler returns 201 JSON
+       - Svelte redirects user
+    ```
+
+    **Folder Structure:**
+
+    ```
+    yourproject/
+    ├── cmd/
+    │   └── api/
+    │       └── main.go                    # Entry point, wires everything together
+    ├── internal/
+    │   ├── domain/                        # 🔪 Domain Layer
+    │   │   ├── user.go                    #    - User entity
+    │   │   ├── article.go                 #    - Article entity
+    │   │   ├── user_repository.go         #    - UserRepository interface
+    │   │   └── errors.go                  #    - Domain errors
+    │   ├── application/                   # 👨‍🍳 Application Layer
+    │   │   └── usecases/
+    │   │       ├── create_user.go         #    - CreateUserUseCase
+    │   │       └── login_user.go          #    - LoginUserUseCase
+    │   ├── infrastructure/                # 🔌 Infrastructure Layer
+    │   │   ├── persistence/
+    │   │   │   └── user_repository_postgres.go  # - Repository impl
+    │   │   └── database/
+    │   │       └── postgres.go            #    - DB connection
+    │   └── presentation/                  # 🎭 Presentation Layer
+    │       └── http/
+    │           └── handlers/
+    │               └── user_handler.go    #    - HTTP handlers
+    ├── frontend/                          # 🎨 Frontend (SvelteKit)
+    │   └── src/
+    │       └── routes/
+    │           └── register/
+    │               └── +page.svelte       #    - Registration UI
+    └── migrations/                        # 📦 Database Migrations
+        ├── 000001_create_users.up.sql
+        └── 000001_create_users.down.sql
+
+    ```
+
+    This structure makes it CRYSTAL CLEAR where everything lives! 📂
+
+    Questions about the architecture? 🤔"
+
+  output: architecture_diagram_generated
+  teaching_concepts: [architecture_visualization, data_flow, folder_structure]
+
+step_8_create_adrs:
+  name: Create Architecture Decision Records (ADRs)
+  action: |
+    For each major decision, guided-mode creates educational ADR:
+
+    "📝 Step 8: Documenting Decisions (ADRs)
+
+    Now let's document WHY we made each architectural decision.
+
+    **What is an ADR?**
+
+    ADR = Architecture Decision Record
+    - Documents important architectural choices
+    - Explains WHY, not just WHAT
+    - Helps future developers understand reasoning
+    - Prevents re-litigating old decisions
+
+    **ADR #1: Use Clean Architecture**
+
+    ```markdown
+    # ADR-001: Use Clean Architecture (Layered Architecture)
+
+    ## Status
+    Accepted
+
+    ## Context
+    We need to organize code in a way that:
+    - Is easy to test (can test business logic without database)
+    - Is easy to change (can swap databases without rewriting business logic)
+    - Is easy to understand (new developers can navigate codebase)
+    - Scales well (can split into microservices later if needed)
+
+    ## Decision
+    We will use Clean Architecture with 4 layers:
+    1. Domain (entities, business rules)
+    2. Application (use cases, orchestration)
+    3. Infrastructure (database, external services)
+    4. Presentation (HTTP handlers, UI)
+
+    Dependencies will point inward (Presentation → Application → Domain ← Infrastructure)
+
+    ## Consequences
+
+    ### Positive
+    - **Testability**: Can test business logic without database (fast tests)
+    - **Flexibility**: Can swap PostgreSQL for MongoDB by changing only infrastructure
+    - **Clarity**: Each layer has clear responsibility
+    - **Maintainability**: New features follow predictable patterns
+
+    ### Negative
+    - **More files**: More boilerplate than putting everything in one place
+    - **Learning curve**: Team needs to understand the pattern
+    - **Indirection**: More layers = more files to navigate
+
+    ### Neutral
+    - **Best for**: Medium to large projects (100+ files)
+    - **Overkill for**: Tiny projects (< 10 files) or prototypes
+    - **Our case**: {project_size} → Clean Architecture is {appropriate/overkill}
+
+    ## Alternatives Considered
+
+    ### 1. MVC (Model-View-Controller)
+    - Simpler, fewer layers
+    - But: Business logic often leaks into controllers
+    - But: Hard to test without HTTP
+    - **Why not chosen**: We want testability and flexibility
+
+    ### 2. Flat structure (everything in one package)
+    - Simplest, fastest to start
+    - But: Becomes messy as project grows
+    - But: No clear boundaries
+    - **Why not chosen**: We plan to scale this project
+
+    ### 3. Domain-Driven Design (DDD) with CQRS
+    - More advanced, handles complexity better
+    - But: Much more complex (aggregates, value objects, commands/queries)
+    - But: Overkill for CRUD operations
+    - **Why not chosen**: Too complex for our needs
+
+    ## Learning Resources
+    - [The Clean Architecture (Uncle Bob)](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)
+    - [DDD, Hexagonal, Onion, Clean, CQRS (Herberto Graca)](https://herbertograca.com/2017/11/16/explicit-architecture-01-ddd-hexagonal-onion-clean-cqrs-how-i-put-it-all-together/)
+    ```
+
+    **ADR #2: Use Repository Pattern**
+
+    ```markdown
+    # ADR-002: Use Repository Pattern for Data Access
+
+    ## Status
+    Accepted
+
+    ## Context
+    We need a way to persist and retrieve data that:
+    - Doesn't couple business logic to database technology
+    - Makes testing easy (can use in-memory fake for tests)
+    - Allows swapping databases without rewriting use cases
+    - Follows Clean Architecture principles (domain defines interface)
+
+    ## Decision
+    We will use the Repository Pattern:
+    - Define repository interfaces in domain layer (e.g., UserRepository)
+    - Implement in infrastructure layer (e.g., UserRepositoryPostgres)
+    - Use cases depend on interfaces, not implementations
+    - Inject repository implementations via dependency injection
+
+    ## Consequences
+
+    ### Positive
+    - **Testability**: Can inject mock repositories in tests
+    - **Flexibility**: Can swap PostgreSQL → MongoDB by changing only infrastructure
+    - **Clarity**: Data access logic centralized in repositories
+    - **Domain purity**: Domain layer has no database dependencies
+
+    ### Negative
+    - **Abstraction overhead**: Extra layer between use case and database
+    - **Learning curve**: Developers must understand interface-based programming
+    - **More files**: Repository interface + implementation (2 files instead of 1)
+
+    ## Example
+
+    ```go
+    // Domain defines WHAT operations we need
+    type UserRepository interface {
+        Create(user *User) error
+        FindByEmail(email string) (*User, error)
+    }
+
+    // Infrastructure implements HOW with PostgreSQL
+    type UserRepositoryPostgres struct { db *gorm.DB }
+    func (r *UserRepositoryPostgres) Create(user *User) error {
+        return r.db.Create(user).Error
+    }
+
+    // Use case depends on interface
+    type CreateUserUseCase struct {
+        repo UserRepository // interface, not concrete type
+    }
+
+    // Testing with mock
+    type UserRepositoryMock struct { users map[string]*User }
+    func (r *UserRepositoryMock) Create(user *User) error {
+        r.users[user.ID] = user
+        return nil
+    }
+    ```
+
+    ## Alternatives Considered
+
+    ### 1. Active Record (entities have .Save(), .Delete() methods)
+    - Simpler, less boilerplate
+    - But: Entities know about database (violates Clean Architecture)
+    - But: Hard to test (entities need database connection)
+    - **Why not chosen**: We want domain to be pure
+
+    ### 2. Data Mapper (use case calls GORM directly)
+    - Fewer files, more direct
+    - But: Use cases depend on GORM (hard to swap)
+    - But: Can't test without database
+    - **Why not chosen**: We want testability and flexibility
+
+    ## Learning Resources
+    - [Repository Pattern (Martin Fowler)](https://martinfowler.com/eaaCatalog/repository.html)
+    ```
+
+    I'll create ADRs for:
+    - ✅ ADR-001: Clean Architecture
+    - ✅ ADR-002: Repository Pattern
+    - ADR-003: Use bcrypt for password hashing
+    - ADR-004: Use UUIDs for primary keys
+    - ADR-005: Use Go + Fiber for backend
+    - ADR-006: Use Svelte + SvelteKit for frontend
+    - ADR-007: Use PostgreSQL as primary database
+
+    Each ADR documents a decision with context, reasoning, and trade-offs! 📚"
+
+  output: adrs_created
+  teaching_concepts: [adrs, decision_documentation, architectural_thinking]
+
+step_9_review_and_validate:
+  name: Review Architecture with Experts
+  action: |
+    guided-mode consults experts for validation:
+
+    "🔍 Step 9: Validating Architecture with Expert Agents
+
+    Now let's ask the expert agents to review our architecture!
+
+    Consulting experts... ⏱️"
+
+    RUN expert consultation with architecture
+
+    After expert review:
+
+    "✅ Expert Review Complete!
+
+    Here's what the experts said:
+
+    **🏛️ arch-enforcer:**
+    {plain_english_summary_of_arch_review}
+
+    Example:
+    ✅ Clean Architecture compliance: Excellent
+       - Dependencies point inward ✅
+       - Domain is pure (no framework imports) ✅
+       - Interfaces in domain, implementations in infrastructure ✅
+
+    ⚠️ Suggestion: Consider adding a 'shared' package for common utilities
+    💡 Why: Prevents circular dependencies as project grows
+
+    **🔵 go-expert:**
+    {plain_english_summary_of_go_review}
+
+    Example:
+    ✅ Go best practices: Good
+       - Error handling explicit ✅
+       - Dependency injection used ✅
+       - Interfaces defined correctly ✅
+
+    💡 Suggestion: Add context.Context to use case Execute methods
+    💡 Why: Allows request cancellation and deadline propagation
+
+    **🟠 svelte-expert:**
+    {plain_english_summary_of_svelte_review}
+
+    Example:
+    ✅ Svelte 5 compliance: Excellent
+       - Using $state() runes ✅
+       - Progressive enhancement ✅
+       - Form actions for mutations ✅
+
+    **🐘 postgres-expert:**
+    {plain_english_summary_of_postgres_review}
+
+    Example:
+    ✅ Database design: Good
+       - Indexes on foreign keys ✅
+       - UUID primary keys ✅
+       - Migrations are reversible ✅
+
+    💡 Suggestion: Add database constraints (UNIQUE, NOT NULL)
+    💡 Why: Enforce data integrity at database level (defense in depth)
+
+    **Overall Assessment: {assessment}**
+
+    Your architecture is solid! The experts found no critical issues.
+    The suggestions are optional improvements. 🎉
+
+    Would you like to:
+    1. Accept architecture as-is ✅
+    2. Apply suggested improvements 🔧
+    3. Ask experts more questions ❓"
+
+  output: architecture_validated
+  teaching_concepts: [architecture_review, expert_consultation]
+
+step_10_generate_final_documents:
+  name: Generate Final Architecture Documentation
+  action: |
+    guided-mode generates comprehensive documentation:
+
+    "📚 Step 10: Generating Final Documentation
+
+    Creating your architecture documentation...
+
+    **Generated Documents:**
+
+    1. ✅ `docs/architecture/ARCHITECTURE.md`
+       - High-level overview
+       - Layer descriptions
+       - Component diagrams
+       - Data flow diagrams
+
+    2. ✅ `docs/architecture/CLEAN-ARCHITECTURE.md`
+       - Clean Architecture explanation
+       - Layer responsibilities
+       - Dependency rules
+       - Examples from your project
+
+    3. ✅ `docs/architecture/adrs/`
+       - ADR-001 through ADR-007
+       - Each decision documented
+
+    4. ✅ `docs/architecture/GLOSSARY.md`
+       - Technical terms explained
+       - Architecture patterns
+       - Beginner-friendly definitions
+
+    5. ✅ `docs/architecture/GETTING-STARTED.md`
+       - For new developers joining the project
+       - Explains architecture
+       - Shows where to add new features
+
+    **📖 Bonus: Generated README sections**
+
+    I also created README sections you can copy:
+
+    ```markdown
+    ## Architecture
+
+    This project follows Clean Architecture principles:
+
+    - **Domain** (`internal/domain/`) - Business entities and rules
+    - **Application** (`internal/application/`) - Use cases
+    - **Infrastructure** (`internal/infrastructure/`) - Database, external services
+    - **Presentation** (`internal/presentation/`) - HTTP handlers, UI
+
+    Dependencies flow inward: Presentation → Application → Domain ← Infrastructure
+
+    New to Clean Architecture? Read [docs/architecture/CLEAN-ARCHITECTURE.md](docs/architecture/CLEAN-ARCHITECTURE.md)
+
+    ## Adding a New Feature
+
+    Follow this pattern:
+
+    1. Define entity in `domain/` (if needed)
+    2. Create use case in `application/usecases/`
+    3. Implement repository in `infrastructure/persistence/` (if needed)
+    4. Create HTTP handler in `presentation/http/handlers/`
+    5. Create Svelte component in `frontend/src/routes/`
+    6. Write tests for each layer
+
+    See [docs/architecture/GETTING-STARTED.md](docs/architecture/GETTING-STARTED.md) for detailed guide.
+    ```
+
+    **🎓 Learning Summary - What You Learned**
+
+    Congratulations! You just designed a production-grade architecture! 🎉
+
+    **Skills Unlocked:**
+
+    ✅ Architecture Design
+    - Can design systems using Clean Architecture
+    - Understand layer separation and dependencies
+    - Can make architectural trade-offs
+
+    ✅ Pattern Recognition
+    - Repository Pattern (data access abstraction)
+    - Use Case Pattern (business logic organization)
+    - Dependency Injection (flexible dependencies)
+
+    ✅ Technical Communication
+    - Can document architectural decisions (ADRs)
+    - Can explain trade-offs
+    - Can justify technical choices
+
+    ✅ Strategic Thinking
+    - Understand why architecture matters
+    - Can evaluate alternatives
+    - Can think long-term (maintainability, scalability)
+
+    **What Makes This Architecture Good:**
+
+    1. **Testable** - Business logic can be tested without database
+    2. **Flexible** - Can swap technologies without rewriting business logic
+    3. **Clear** - Each layer has one responsibility
+    4. **Scalable** - Can grow from monolith to microservices
+    5. **Documented** - Future developers will understand your decisions
+
+    **Next Steps:**
+
+    1. Share architecture docs with your team
+    2. Start implementing using /guided-dev-story or /dev-story
+    3. Refer to ADRs when making new decisions
+    4. Update architecture docs as project evolves
+
+    **Remember:**
+
+    Architecture is not set in stone! It's okay to:
+    - Refactor as you learn more
+    - Update ADRs with new information
+    - Change direction if requirements change
+
+    The goal is not 'perfect' architecture - it's architecture that:
+    - Serves your project's needs
+    - Is understandable by your team
+    - Can evolve as requirements change
+
+    Welcome to the world of software architecture! 🏗️✨"
+
+  output: final_documentation_generated
+
+@success_criteria
+architecture_designed: All layers designed with clear responsibilities
+concepts_understood: User understands Clean Architecture principles
+decisions_documented: All major decisions have ADRs
+diagrams_created: Visual representations of architecture
+user_confident: User feels confident implementing based on this architecture
+
+@teaching_philosophy
+approach: Interactive discovery (ask questions, guide thinking)
+style: Socratic method (teach through questions)
+tone: Patient teacher, never condescending
+explanations: Always WHY before WHAT
+analogies: Real-world comparisons (restaurant, house, car)
+empowerment: User makes decisions, guide doesn't dictate
+
+@differences_from_architecture_workflow
+architecture_workflow:
+  target: Experienced developers
+  focus: Fast decisions, expert-driven
+  explanations: Minimal, technical
+  duration: 30-60 minutes
+
+interactive_architecture_workflow:
+  target: Beginners learning architecture
+  focus: Understanding, learning, exploration
+  explanations: Extensive, analogies, diagrams
+  duration: 2-4 hours (teaching, not just deciding)
+
+@error_handling
+user_confused:
+  action: Re-explain with different analogy
+  never: Proceed if user doesn't understand
+
+wrong_decision:
+  action: Gently correct, explain why, show alternative
+  never: Let user make fundamentally flawed choices
+
+overwhelmed:
+  action: Slow down, simplify, offer break
+  suggest: Come back later, architecture takes time to absorb
+
+@performance
+workflow_duration: 2-4 hours (this is TEACHING, not just architecture design)
+breaks_recommended: After each major layer designed
+interactive_pauses: After each concept, wait for understanding
+
+@integration_with_other_workflows
+guided_dev_story: Use after architecture is designed (implement based on architecture)
+dev_story: Can also be used after architecture (for intermediate/advanced)
+context_refresh: Call to save architecture docs to context
+
+@version_history
+1.0.0: Initial version - interactive educational architecture design

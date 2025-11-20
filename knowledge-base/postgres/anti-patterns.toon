@@ -1,0 +1,190 @@
+@toon/knowledge-base
+version: 1.0
+database: postgresql
+category: anti-patterns
+expert: postgres-expert
+orm: gorm
+last_updated: 2025-11-18
+
+# PostgreSQL Anti-Patterns for SpecOps Stack
+
+@anti-pattern[id=pg-001, severity=CRITICAL, auto_fix=true]
+name: Missing Index on Foreign Key
+category: indexing
+bad: CREATE TABLE orders (user_id UUID REFERENCES users(id))
+good: CREATE TABLE orders (user_id UUID REFERENCES users(id)); CREATE INDEX idx_orders_user_id ON orders(user_id)
+reason: Foreign keys used in JOINs need indexes for performance
+fix_strategy: Add index on all foreign key columns
+gorm: type Order struct { UserID uuid.UUID `gorm:"index"` }
+
+@anti-pattern[id=pg-002, severity=MAJOR, auto_fix=true]
+name: Missing Index on Frequently Queried Columns
+category: indexing
+bad: SELECT * FROM users WHERE email = 'user@example.com' -- no index on email
+good: CREATE INDEX idx_users_email ON users(email)
+reason: WHERE clauses on unindexed columns = full table scan
+fix_strategy: Analyze queries, add indexes on WHERE/ORDER BY columns
+gorm: type User struct { Email string `gorm:"uniqueIndex"` }
+
+@anti-pattern[id=pg-003, severity=MINOR, auto_fix=true]
+name: Over-Indexing
+category: indexing
+bad: CREATE INDEX idx1 ON users(id); CREATE INDEX idx2 ON users(email); CREATE INDEX idx3 ON users(name)
+good: CREATE INDEX only on frequently queried columns; skip id (primary key auto-indexed)
+reason: Each index slows INSERT/UPDATE/DELETE, uses disk space
+fix_strategy: Remove unused indexes, monitor with pg_stat_user_indexes
+
+@anti-pattern[id=pg-010, severity=CRITICAL, auto_fix=false]
+name: N+1 Query Problem
+category: queries
+bad: SELECT * FROM users; -- then for each user: SELECT * FROM orders WHERE user_id = ?
+good: SELECT users.*, orders.* FROM users LEFT JOIN orders ON users.id = orders.user_id
+reason: N+1 queries = N roundtrips to DB, severe performance hit
+fix_strategy: Use JOINs or batch queries
+gorm: db.Preload("Orders").Find(&users) // eager loading
+
+@anti-pattern[id=pg-011, severity=CRITICAL, auto_fix=true]
+name: SELECT * Instead of Specific Columns
+category: queries
+bad: SELECT * FROM users WHERE id = ?
+good: SELECT id, name, email FROM users WHERE id = ?
+reason: Fetches unnecessary data, prevents index-only scans
+fix_strategy: Specify only needed columns
+gorm: db.Select("id", "name", "email").First(&user)
+
+@anti-pattern[id=pg-012, severity=MAJOR, auto_fix=true]
+name: Not Using LIMIT
+category: queries
+bad: SELECT * FROM logs ORDER BY created_at DESC
+good: SELECT * FROM logs ORDER BY created_at DESC LIMIT 100
+reason: Unbounded queries can return millions of rows
+fix_strategy: Always use LIMIT for lists, implement pagination
+gorm: db.Limit(100).Find(&logs)
+
+@anti-pattern[id=pg-020, severity=CRITICAL, auto_fix=true]
+name: Missing ON DELETE/UPDATE Constraints
+category: schema_design
+bad: CREATE TABLE orders (user_id UUID REFERENCES users(id))
+good: CREATE TABLE orders (user_id UUID REFERENCES users(id) ON DELETE CASCADE)
+reason: Orphaned records when parent deleted, data integrity issues
+fix_strategy: Add ON DELETE CASCADE/SET NULL/RESTRICT based on requirements
+gorm: type Order struct { UserID uuid.UUID; User User `gorm:"constraint:OnDelete:CASCADE"` }
+
+@anti-pattern[id=pg-021, severity=MAJOR, auto_fix=true]
+name: VARCHAR Without Limit
+category: schema_design
+bad: CREATE TABLE users (bio VARCHAR)
+good: CREATE TABLE users (bio VARCHAR(500))
+reason: Unbounded VARCHAR = unpredictable storage, use TEXT if truly unlimited
+fix_strategy: Set reasonable limits; use TEXT for large content
+gorm: type User struct { Bio string `gorm:"type:varchar(500)"` }
+
+@anti-pattern[id=pg-022, severity=MAJOR, auto_fix=true]
+name: NOT NULL Missing on Required Fields
+category: schema_design
+bad: CREATE TABLE users (email VARCHAR(255))
+good: CREATE TABLE users (email VARCHAR(255) NOT NULL)
+reason: NULL values where not expected = bugs, validation issues
+fix_strategy: Add NOT NULL to required columns
+gorm: type User struct { Email string `gorm:"not null"` }
+
+@anti-pattern[id=pg-023, severity=CRITICAL, auto_fix=false]
+name: No Primary Key
+category: schema_design
+bad: CREATE TABLE logs (message TEXT, created_at TIMESTAMP)
+good: CREATE TABLE logs (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), message TEXT, created_at TIMESTAMP)
+reason: Primary key needed for unique identification, indexing, relationships
+fix_strategy: Add UUID or SERIAL primary key
+
+@anti-pattern[id=pg-030, severity=CRITICAL, auto_fix=false]
+name: Not Using Transactions for Related Operations
+category: transactions
+bad: INSERT INTO users ...; INSERT INTO profiles ...; -- separate statements
+good: BEGIN; INSERT INTO users ...; INSERT INTO profiles ...; COMMIT;
+reason: Related operations must be atomic to prevent partial failures
+fix_strategy: Wrap in transaction
+gorm: db.Transaction(func(tx *gorm.DB) error { tx.Create(&user); tx.Create(&profile); return nil })
+
+@anti-pattern[id=pg-031, severity=MAJOR, auto_fix=true]
+name: Long-Running Transactions
+category: transactions
+bad: BEGIN; ... multiple slow queries ...; COMMIT; -- holds locks for minutes
+good: Keep transactions short, only essential operations
+reason: Long transactions hold locks, block other queries, cause deadlocks
+fix_strategy: Minimize transaction scope, move slow operations outside
+
+@anti-pattern[id=pg-040, severity=CRITICAL, auto_fix=true]
+name: SQL Injection Vulnerability
+category: security
+bad: query := "SELECT * FROM users WHERE email = '" + email + "'"
+good: db.Where("email = ?", email).First(&user)
+reason: User input in raw SQL = SQL injection vulnerability
+fix_strategy: Always use parameterized queries with ?
+gorm: Always use ? placeholders, never string concatenation
+
+@anti-pattern[id=pg-041, severity=CRITICAL, auto_fix=true]
+name: Storing Passwords as Plain Text
+category: security
+bad: CREATE TABLE users (password VARCHAR(255))
+good: CREATE TABLE users (password_hash VARCHAR(255)); -- store bcrypt hash
+reason: Plain text passwords = critical security vulnerability
+fix_strategy: Hash passwords with bcrypt before storing
+gorm: Never store plain passwords; hash with bcrypt.GenerateFromPassword
+
+@anti-pattern[id=pg-050, severity=MAJOR, auto_fix=false]
+name: No Database Backup Strategy
+category: operations
+bad: Production database with no backups
+good: Automated daily backups with point-in-time recovery
+reason: Data loss without backups = catastrophic
+fix_strategy: Implement pg_dump or cloud provider backups
+
+@anti-pattern[id=pg-051, severity=MAJOR, auto_fix=false]
+name: Not Monitoring Query Performance
+category: operations
+bad: No query monitoring, slow queries unnoticed
+good: Enable pg_stat_statements, monitor slow queries, set log_min_duration_statement
+reason: Performance degradation goes unnoticed without monitoring
+fix_strategy: Use pg_stat_statements, pgBadger, or cloud provider tools
+
+@anti-pattern[id=pg-060, severity=MAJOR, auto_fix=true]
+name: Using LIKE with Leading Wildcard
+category: performance
+bad: SELECT * FROM users WHERE email LIKE '%@example.com'
+good: SELECT * FROM users WHERE email LIKE 'user@%' -- or use full-text search
+reason: Leading wildcard prevents index usage = full table scan
+fix_strategy: Avoid leading %; use full-text search for contains queries
+
+@anti-pattern[id=pg-061, severity=MINOR, auto_fix=true]
+name: Inefficient Pagination with OFFSET
+category: performance
+bad: SELECT * FROM users ORDER BY id LIMIT 100 OFFSET 10000 -- slow for large offsets
+good: SELECT * FROM users WHERE id > last_seen_id ORDER BY id LIMIT 100 -- cursor-based
+reason: Large OFFSET scans all skipped rows
+fix_strategy: Use cursor-based pagination with WHERE id > ?
+
+@anti-pattern[id=pg-070, severity=MAJOR, auto_fix=true]
+name: Not Using Connection Pooling
+category: configuration
+bad: Open new connection for each request
+good: Use connection pool (e.g., GORM's SetMaxOpenConns, SetMaxIdleConns)
+reason: Connection overhead = performance hit
+fix_strategy: Configure connection pool
+gorm: db.DB().SetMaxOpenConns(25); db.DB().SetMaxIdleConns(5)
+
+@anti-pattern[id=pg-071, severity=MINOR, auto_fix=true]
+name: Default Timezone Not Set
+category: configuration
+bad: No timezone configuration
+good: SET timezone = 'UTC'; -- or configure in postgresql.conf
+reason: Timezone confusion = datetime bugs
+fix_strategy: Always use UTC in database
+gorm: Store timestamps as UTC, convert in application layer
+
+@summary
+total: 20
+critical: 7
+major: 10
+minor: 3
+auto_fixable: 16
+categories: indexing(3), queries(3), schema_design(5), transactions(2), security(2), operations(2), performance(2), configuration(2)

@@ -1,0 +1,27 @@
+@phase[id=discovery]
+optional: true
+outputs: business_overview, research, product_brief
+
+@phase[id=planning]
+required: true
+outputs: prd
+has_ui_outputs: ux
+gates: validate_prd
+
+@phase[id=solutioning]
+required: true
+outputs: architecture, epics, stories_skeleton, implementation_readiness
+optional_outputs: test_design
+gates: validate_architecture
+
+@loop[id=epics]
+outputs: sprint_plan, epic_context
+gates: validate_epic
+
+@loop[id=stories]
+steps: create_story, validate_story, generate_story_context, validate_story_context, story_ready, develop_story, code_review, visual_e2e, story_done
+repeat_if: code_review=fail
+
+@event[id=epic_completed]
+outputs: retrospective
+continue_if_more_epics: true

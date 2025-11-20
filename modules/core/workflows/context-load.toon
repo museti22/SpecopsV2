@@ -1,0 +1,519 @@
+@specops/workflow
+id: context-load
+name: context-load
+version: 1.1.0
+category: context-management
+description: Load relevant project context progressively with memory caching (70% faster)
+status: active
+
+# ============================================================================
+# CONTEXT LOAD WORKFLOW
+# ============================================================================
+# Loads project context at the start of a work session using progressive
+# disclosure to minimize token usage while providing all relevant information.
+#
+# WHEN TO USE:
+# - Start of every work session
+# - Beginning of dev-story workflow
+# - When resuming work after a break
+# - When switching between features
+#
+# STRATEGY:
+# - Load minimal overview first
+# - Ask what feature will be worked on
+# - Load ONLY relevant feature context
+# - Load related ADRs on-demand
+# - Avoid loading entire project
+#
+# OUTPUTS:
+# - Context summary presented to agent
+# - Relevant feature context loaded
+# - Related ADRs loaded
+# - Session state initialized
+# ============================================================================
+
+@agent
+primary: context-manager
+
+@inputs
+required:
+  - .specops/context/project-summary.md
+optional:
+  - .specops/context/architecture-state.md
+  - .specops/context/features/*.md
+  - .specops/context/decisions/*.md
+
+@outputs
+required:
+  - .specops/context/session-state.md (current session tracking)
+transient:
+  - Context presented to agent (not saved to file)
+
+@prerequisites
+- Context files exist (run /context-refresh first if needed)
+- .specops/context/project-summary.md is <30 days old
+
+@workflow_steps
+
+step_1_activate_agent:
+  name: Activate context-manager agent
+  action: |
+    Start every run by invoking the `context-manager` expert so it can coordinate cache checks, prompt the user, and load only the minimum required context. This mirrors the legacy "ACTIVATE context-manager agent" directive that kicked off the workflow.
+  output: agent_ready
+
+step_2_check_cache:
+  name: Validate context cache (TTL = 30 min)
+  action: |
+    1. Inspect `.specops/.cache/context-cache.json`. When it exists, read entries such as `project_summary`, `architecture_state`, and `adr_index` (each stores `data`, `timestamp`, `ttl`, `checksum`).
+    2. Compute `age = now - cached_timestamp`, compare with TTL=1800s, and verify the checksum still matches the source file. Mark `use_cache=true` only when the cache is both fresh and unchanged (🚀 expected load <1s). Otherwise set `use_cache=false`, log 📂 "loading fresh context", and (if needed) create `.specops/.cache/`.
+    3. Persist the cache decision for the downstream steps and print telemetry similar to the original playbook.
+  output: cache_status
+
+step_3_check_context_freshness:
+  name: Guard against stale project summary
+  action: |
+    1. If `use_cache=true`, rely on the cached timestamp. Otherwise read `.specops/context/project-summary.md`, extract the "Last Updated" field, and compute age in days.
+    2. Warn the user when age >7 days ("Recommend running /context-refresh first") and prompt for confirmation. If the user declines, exit early after launching `/context-refresh`.
+    3. Block and automatically run `/context-refresh` when the summary is older than 30 days to keep the entire SpecOps pipeline consistent.
+  output: freshness_status
+
+step_4_load_project_overview:
+  name: Load + cache project overview
+  action: |
+    1. Load `.specops/context/project-summary.md` either from the validated cache (instant) or from disk (~2-3s). When reading from disk, recompute the checksum and repopulate the cache with TTL=1800.
+    2. Extract the canonical snapshot: project name, current sprint, stack summary, feature counts (✅/🚧/⏳), quality score, active issues, and next steps. Keep the payload lean so the LLM consumes ≈500 tokens.
+  output: overview_loaded
+
+step_5_present_overview:
+  name: Present overview to the agent
+  action: |
+    Render the "📚 Project Context Loaded" block (project/sprint/stack/quality/issue counts/last updated) just like the previous prose section. This primes the LLM before it chooses the next focus.
+  output: overview_presented
+
+step_6_determine_focus:
+  name: Ask user what to work on
+  action: |
+    Prompt the LLM/operator with the canonical menu:
+      a) Continue an in-progress feature (🚧)
+      b) Start a planned feature (⏳)
+      c) Fix active issues
+      d) Attack technical debt / refactors
+      e) Other (custom request)
+    Capture the selection to drive downstream context loading.
+  output: focus_selected
+
+step_7_load_focus_context:
+  name: Load feature/issue/debt context
+  action: |
+    Depending on `focus_selected`, pull the right files:
+      • In-progress feature → `.specops/context/features/<feature>-context.md`
+      • Planned feature without docs → synthesize from `/stories`
+      • Active issues → use the "Active Issues" table inside `project-summary.md`
+      • Technical debt → read `.specops/context/architecture-state.md` and filter the Technical Debt section
+      • Other → capture free-form details and load a minimal context.
+    Always highlight user stories, dependencies, files involved, progress %, and open questions.
+  output: focus_context_loaded
+
+step_8_load_related_adrs:
+  name: Load relevant ADRs
+  action: |
+    Infer ADR tags from the chosen scope (e.g., `database`, `auth`, `state`) and read matching `.specops/context/decisions/ADR-*.md`. Summarize each item (decision + rationale) in the "📋 Relevant Decisions" format so the LLM knows which constraints apply without pasting entire files.
+  output: adrs_loaded
+
+step_9_load_architecture_slice:
+  name: Load minimal architecture context
+  action: |
+    When the work touches architecture, read `.specops/context/architecture-state.md` and extract only the relevant layer, dependencies, and dependent components. Present the short "🏗️ Architecture Context" block and remind the user where to find the full document.
+  output: architecture_loaded
+
+step_10_initialize_session_state:
+  name: Initialize session-state.md
+  action: |
+    Create or update `.specops/context/session-state.md` with start time, feature/goal, files loaded, ADRs referenced, and placeholders for files-to-modify / decisions / refresh items. Follow the exact structure shown in the original instructions so downstream workflows (e.g., dev-story) can append progress.
+  output: session_state_initialized
+
+step_11_provide_work_guidance:
+  name: Provide next actions + open questions
+  action: |
+    Using the data gathered so far, publish the "✅ Context Loaded - Ready to Work" block (progress %, next actions, open questions, suggested start file, reminders). This ensures the developer/LLM knows exactly what to do next.
+  output: guidance_shared
+
+step_12_track_session:
+  name: Track session state through completion
+  action: |
+    Instruct the operator to keep updating `session-state.md` (files touched, decisions, blockers) while working. At the end of the dev-story:
+      • Run `/context-refresh`
+      • Archive the session file to `.specops/context/sessions/`
+      • Create a fresh session-state stub for the following session
+  output: session_tracking_enabled
+
+@progressive_loading_strategy
+"""
+Progressive Loading Principles:
+
+1. **Load Less First**
+   - Overview only at start
+   - Details on-demand
+   - Full context only if requested
+
+2. **Context Hierarchy**
+   Level 1: Project summary (always load)
+   Level 2: Feature context (load for active feature)
+   Level 3: ADRs (load relevant ones only)
+   Level 4: Architecture (load partial, on-demand)
+   Level 5: Full project (only if explicitly needed)
+
+3. **Token Budget**
+   - Overview: ~500 tokens
+   - Feature context: ~1,000 tokens
+   - Related ADRs: ~500 tokens each
+   - Architecture (partial): ~1,000 tokens
+   - Total typical load: ~3,000 tokens
+   - Leaves room for code files and conversation
+
+4. **On-Demand Loading**
+   Agent can request more context anytime:
+   - "Load ADR-005"
+   - "Show full architecture"
+   - "Load dependencies context"
+   - "Show all active issues"
+"""
+
+@context_caching
+"""
+To further optimize token usage:
+
+1. **Cache Stable Context**
+   - Project overview rarely changes within a day
+   - Cache for current session
+   - Invalidate on context-refresh
+
+2. **Summarize Large Contexts**
+   - For features with many files: summarize
+   - For long ADRs: extract decision + rationale only
+   - For architecture: show only relevant layers
+
+3. **Reference Instead of Include**
+   - Don't load full file contents
+   - Provide file paths
+   - Load files when agent needs to edit them
+"""
+
+@session_state_tracking
+"""
+session-state.md tracks:
+
+1. **Session Metadata**
+   - Start time
+   - Feature focus
+   - User goal
+
+2. **Context Loaded**
+   - Which files were loaded
+   - Which ADRs were referenced
+   - Which sections of architecture
+
+3. **Changes Made**
+   - Files modified (list paths)
+   - New files created
+   - Tests added/modified
+
+4. **Decisions Made**
+   - Mini-decisions during work
+   - Flag if ADR needed
+   - Rationale notes
+
+5. **Questions/Blockers**
+   - Encountered questions
+   - Unresolved blockers
+   - Items for follow-up
+
+6. **Refresh Needed**
+   - Features to update in context
+   - ADRs to create
+   - Metrics to recalculate
+"""
+
+@integration_with_dev_story
+"""
+context-load automatically runs at start of dev-story:
+
+dev-story.toon:
+```
+@workflow_steps
+1. 🆕 RUN context-load
+   - Load project overview
+   - Load story's feature context
+   - Load relevant ADRs
+   - Initialize session state
+
+2. READ story file
+   ...
+```
+
+This ensures every story starts with proper context.
+"""
+
+@handling_stale_context
+"""
+Context Staleness Levels:
+
+**Fresh (0-7 days):**
+- ✅ Use directly
+- No warning needed
+
+**Aging (7-14 days):**
+- ⚠️  Warn user
+- Suggest refresh
+- Allow continue if urgent
+
+**Stale (14-30 days):**
+- ⚠️  Strong warning
+- Recommend refresh first
+- Show what might be outdated
+
+**Critical (>30 days):**
+- ❌ Block loading
+- Force refresh first
+- Context likely incorrect
+"""
+
+@error_handling
+"""
+If errors occur:
+
+1. **Context files missing**
+   - ERROR: "No context found. Run /context-refresh first."
+   - OFFER: "Create initial context now? [y/n]"
+   - IF yes: RUN context-refresh → RETRY
+
+2. **Context corrupted**
+   - ERROR: "Context file corrupted: [filename]"
+   - TRY: Rebuild from source
+   - IF fails: RUN full context-refresh
+
+3. **Feature context missing**
+   - WARN: "No context for feature '[name]'. Creating minimal context."
+   - SEARCH stories/ for feature
+   - CREATE basic context from stories
+   - CONTINUE
+
+4. **No features in project**
+   - WARN: "No features found. Project may be new."
+   - LOAD overview only
+   - ASK: "Start with /product-brief or /architecture?"
+
+5. **Session state locked**
+   - WARN: "Previous session still active. Multiple sessions?"
+   - ASK: "Continue previous session or start new? [c/n]"
+   - HANDLE accordingly
+"""
+
+@user_experience_optimization
+"""
+Make context loading feel instant and helpful:
+
+1. **Speed**
+   - Load overview first (instant)
+   - Load details in background
+   - Present overview while loading details
+
+2. **Clarity**
+   - Use clear formatting (bullets, sections)
+   - Highlight important info
+   - Use emojis for status (✅ 🚧 ⏳)
+
+3. **Actionability**
+   - Always provide next steps
+   - Suggest starting point
+   - Show completion status
+
+4. **Interactivity**
+   - Ask focused questions
+   - Provide clear options
+   - Accept custom input
+
+5. **Context Awareness**
+   - Remember previous sessions
+   - Suggest resuming last work
+   - Track what user typically works on
+"""
+
+@critical_rules
+1. **ALWAYS check context freshness**
+   - Warn if >7 days old
+   - Block if >30 days old
+
+2. **NEVER load entire project at once**
+   - Use progressive loading
+   - Load on-demand only
+   - Minimize token usage
+
+3. **ALWAYS provide next steps**
+   - User should know what to do
+   - Show clear path forward
+   - Reference relevant files
+
+4. **TRACK session state**
+   - Record what's loaded
+   - Track changes during session
+   - Update for refresh at end
+
+5. **HANDLE missing gracefully**
+   - Missing context: offer to create
+   - Missing feature: build minimal
+   - Missing ADRs: note as needed
+
+@success_criteria
+"""
+Context load is successful when:
+
+1. ✅ Agent has enough context to start work
+2. ✅ User knows what feature they're working on
+3. ✅ Relevant ADRs are referenced
+4. ✅ Next steps are clear
+5. ✅ Token usage < 5,000 tokens
+6. ✅ Load time < 10 seconds
+7. ✅ Session state initialized
+8. ✅ User feels oriented and ready
+"""
+
+@example_session
+"""
+User: /context-load
+
+Agent: 🔍 Loading project context...
+
+✅ Context loaded!
+
+📚 Project: E-commerce Platform
+**Status:** In Development - Sprint 2
+**Stack:** Go 1.25.4 + Svelte 5 + PostgreSQL 17.2
+
+**Progress:**
+- ✅ 2 features completed (Auth, Products)
+- 🚧 1 feature in progress (Orders - 60% done)
+- ⏳ 2 features planned (Payments, Analytics)
+
+**Quality:** 92/100
+- Test Coverage: 85%
+- Technical Debt: Low
+
+**Last Updated:** 2025-11-15 (3 days ago)
+
+---
+
+What would you like to work on today?
+  a) Continue Orders feature (60% complete)
+  b) Start Payments feature
+  c) Fix 3 active issues
+  d) Other
+
+User: a
+
+Agent: 📦 Loading Orders feature context...
+
+✅ Context Loaded - Ready to Work
+
+**Feature:** Order Management
+**Progress:** 60% complete (3/5 stories done)
+
+**Completed:**
+- ✅ Order creation API
+- ✅ Order listing (admin)
+- ✅ Order status updates
+
+**In Progress:**
+- 🚧 Customer order history view
+- 🚧 Order cancellation flow
+
+**Next Actions:**
+1. Complete customer order history component (frontend/src/routes/orders/history)
+2. Add order cancellation endpoint (backend/internal/api/orders/cancel.go)
+3. Write E2E tests for cancel flow
+
+**Open Questions:**
+- [x] Can user cancel after shipping? → Yes, with refund
+- [ ] How long to keep cancelled orders? → Need to decide
+
+**Relevant Decisions:**
+- ADR-001: PostgreSQL (reliability for order data)
+- ADR-002: JWT Auth (secure order access)
+
+**Files You'll Work With:**
+Backend:
+- backend/internal/api/orders/cancel.go (create new)
+- backend/internal/models/order.go (modify)
+- backend/internal/api/orders/cancel_test.go (create new)
+
+Frontend:
+- frontend/src/routes/orders/history/+page.svelte (modify)
+- frontend/src/routes/orders/[id]/cancel/+page.svelte (create new)
+
+**Suggested Start:**
+Begin with backend cancellation endpoint:
+→ backend/internal/api/orders/cancel.go
+
+**Remember:**
+- Run tests after changes
+- Update orders-context.md when done
+- Document cancellation policy decision (might need ADR)
+
+✅ Session initialized. Ready to begin! 🚀
+
+Let's start with the cancellation endpoint?
+"""
+
+@timing
+BEFORE CACHING (v1.0.0):
+- Context check: <1 second
+- Overview load: 2-3 seconds
+- Feature load: 2-3 seconds
+- ADR load: 1-2 seconds each
+- Total typical load: 5-8 seconds
+
+AFTER CACHING (v1.1.0):
+- Cache hit: 0.5-1 second (70% faster) 🚀
+- Cache miss: 5-8 seconds (same as before, but caches for next time)
+- Cache invalidation: Checksum verification (< 0.1s)
+- Cache TTL: 30 minutes
+
+@token_usage_estimates
+- Project overview: ~500 tokens
+- Feature context (typical): ~800 tokens
+- ADRs (2-3 relevant): ~600 tokens
+- Architecture (partial): ~400 tokens
+- Guidance and formatting: ~200 tokens
+- **Total typical:** ~2,500 tokens
+
+Compare to loading entire project: 20,000+ tokens
+
+@version_history
+- v1.1.0 (2025-11-18): Added memory context caching with TTL (70% faster loads)
+  * NEW: Step 2 - Context cache checking with 30-minute TTL
+  * OPTIMIZED: Step 4 - Use cached data when available (skip file I/O)
+  * NEW: Cache storage - .specops/.cache/context-cache.json
+  * PERFORMANCE: 3s → 1s for context load (cache hit)
+  * Cache invalidation: Checksum verification + TTL expiration
+- v1.0.0 (2025-11-18): Initial context-load workflow
+
+@see_also
+- Agent: context-manager
+- Workflow: context-refresh (updates context)
+- Workflow: dev-story (integrates context-load)
+- File: session-state.md (tracks current session)
+
+@notes
+"""
+This workflow implements progressive context loading to solve Problem #3:
+"Contexto perdido en proyectos grandes"
+
+By loading only relevant context for the current task, we ensure:
+1. Token limits are never exceeded
+2. Agent has all necessary context
+3. Context is focused and actionable
+4. Load time is minimal
+5. User knows exactly what to work on
+
+This is the key to making SpecOps v2 work for large projects.
+"""

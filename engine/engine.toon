@@ -1,0 +1,227 @@
+@specops/engine
+version: 2.0.0
+name: SpecOps Execution Engine
+description: Core execution engine for SpecOps v2 - specification-driven development optimized for IA
+
+@philosophy
+SpecOps v2 is a specification-driven development system optimized for AI-assisted software engineering.
+- TOON format for all machine-readable content (token-efficient)
+- Expert agents with deep domain knowledge (Go, Svelte, PostgreSQL, Architecture)
+- Autonomous decision-making with human oversight
+- Quality-first approach with auto-fix capabilities
+
+@architecture
+layers: [core, agents, workflows, knowledge-base, templates]
+
+core:
+  engine.toon: Execution orchestration
+  parser.toon: TOON format parser
+  sync/: MD ↔ TOON synchronization (future)
+
+agents:
+  purpose: Domain experts with specialized knowledge
+  format: .toon (token-optimized)
+  execution: Parallel when possible
+  knowledge: Auto-loaded from knowledge-base/
+
+workflows:
+  purpose: Orchestrate complex multi-agent tasks
+  format: .toon
+  execution: Sequential with parallel sub-tasks
+  integration: Expert consultation at decision points
+
+knowledge-base:
+  purpose: Centralized expert knowledge
+  format: .toon (anti-patterns, patterns, libraries)
+  categories: [go, svelte, postgres, architecture]
+  versioning: Enabled
+
+@execution_flow
+phase_1_initialization:
+  step_1: Load config/specops.toon
+  step_2: Parse and validate configuration
+  step_3: Initialize agent registry
+  step_4: Load knowledge bases into memory
+  step_5: Register workflows
+
+phase_2_workflow_execution:
+  step_1: Receive user request or trigger event
+  step_2: Identify applicable workflow
+  step_3: Load workflow definition (.toon)
+  step_4: Execute workflow steps sequentially
+  step_5: Consult experts at decision points (parallel)
+  step_6: Apply expert recommendations
+  step_7: Execute auto-fixes if enabled
+  step_8: Validate output quality
+  step_9: Generate output artifacts
+
+phase_3_expert_consultation:
+  mode: parallel
+  process:
+    step_1: Identify relevant experts based on file type/context
+    step_2: Load expert agent definitions (.toon)
+    step_3: Load expert knowledge bases (.toon)
+    step_4: Execute expert analysis in parallel
+    step_5: Aggregate recommendations
+    step_6: Resolve conflicts (priority-based)
+    step_7: Return unified recommendations
+
+phase_4_quality_assurance:
+  step_1: Run anti-pattern detection (all experts)
+  step_2: Calculate quality score
+  step_3: Generate fix suggestions
+  step_4: Apply auto-fixes (if enabled and auto_fixable)
+  step_5: Re-validate after fixes
+  step_6: Generate quality report
+
+@agent_orchestration
+discovery:
+  method: File-based discovery from agents/ directory
+  format: *.toon
+  validation: Schema validation on load
+
+loading:
+  strategy: Lazy load (on-demand)
+  caching: Enabled for performance
+  knowledge_base: Pre-loaded on agent activation
+
+execution:
+  mode: Parallel when independent, sequential when dependent
+  timeout: 120 seconds per agent
+  error_handling: Graceful degradation, log and continue
+
+communication:
+  protocol: Message passing via execution context
+  format: Structured TOON objects
+  logging: All agent decisions logged
+
+@workflow_orchestration
+definition:
+  format: .toon files in workflows/ directory
+  schema: @specops/workflow annotation
+  validation: Required fields check
+
+execution:
+  step_execution: Sequential by default
+  parallel_support: Explicit parallel blocks
+  conditional_logic: Supported via decision points
+  expert_integration: Auto-consultation at decision points
+
+error_handling:
+  strategy: Fail fast for CRITICAL, warn for MAJOR, info for MINOR
+  rollback: Not implemented (stateless operations)
+  logging: Comprehensive error logs
+
+@knowledge_base_management
+loading:
+  strategy: Pre-load all knowledge bases on initialization
+  caching: In-memory cache for performance
+  refresh: Manual reload or restart required
+
+structure:
+  anti_patterns: @anti-pattern annotations with severity, auto_fix
+  patterns: @pattern annotations with use_case, code examples
+  libraries: @library annotations with versions, best_practices
+
+query:
+  method: In-memory search by category, severity, id
+  performance: O(1) for id lookup, O(n) for category filter
+
+@decision_engine
+trigger: Expert agent requests decision
+process:
+  step_1: Receive decision context (type, criteria, options)
+  step_2: Load relevant patterns from knowledge base
+  step_3: Apply decision criteria
+  step_4: Generate recommendation with explanation
+  step_5: Log decision for learning
+output: Recommendation with reasoning
+
+@auto_fix_engine
+trigger: Anti-pattern detected with auto_fix=true
+process:
+  step_1: Identify anti-pattern location (file, line)
+  step_2: Load fix strategy from knowledge base
+  step_3: Generate fixed code
+  step_4: Validate fix (syntax, logic)
+  step_5: Apply fix (if validation passes)
+  step_6: Log fix action
+safeguards:
+  - Only auto-fix if auto_fix=true in anti-pattern definition
+  - Only auto-fix if severity < CRITICAL (require human review for CRITICAL)
+  - Validate syntax before applying
+  - Create backup before fix (future)
+
+@quality_scoring
+algorithm: Weighted average of expert scores
+weights:
+  go_expert: 0.30
+  svelte_expert: 0.30
+  postgres_expert: 0.20
+  arch_enforcer: 0.20
+
+expert_scoring:
+  base_score: 100
+  deductions:
+    CRITICAL_anti_pattern: -15 points each
+    MAJOR_anti_pattern: -5 points each
+    MINOR_anti_pattern: -2 points each
+  bonuses:
+    pattern_usage: +5 points each
+    best_practice: +3 points each
+
+threshold:
+  min_passing_score: 85
+  excellent_score: 95
+
+@logging
+structured_logging: true
+format: JSON
+levels: [debug, info, warning, error, critical]
+
+log_categories:
+  workflow_execution: Workflow steps and timing
+  expert_consultation: Expert recommendations and decisions
+  anti_pattern_detection: Detected anti-patterns and severity
+  auto_fix_actions: Applied fixes and results
+  quality_scores: Calculated scores and thresholds
+  performance_metrics: Execution time, token usage
+
+@performance
+token_optimization:
+  strategy: TOON format prioritization
+  compression: Minimal whitespace in .toon files
+  caching: Knowledge base pre-loaded
+
+parallel_execution:
+  enabled: true
+  max_concurrent_agents: 4
+  max_concurrent_workflows: 1
+
+memory_management:
+  knowledge_base_cache: 50MB limit
+  agent_cache: 10MB limit
+  workflow_cache: 5MB limit
+
+@extensibility
+new_agents:
+  process: Create new .toon file in agents/ directory
+  requirements: Must implement @specops/agent schema
+  activation: Automatic discovery on restart
+
+new_workflows:
+  process: Create new .toon file in workflows/ directory
+  requirements: Must implement @specops/workflow schema
+  activation: Automatic discovery on restart
+
+new_knowledge:
+  process: Add .toon files to knowledge-base/{category}/
+  requirements: Must use @anti-pattern, @pattern, or @library annotations
+  activation: Automatic loading on agent activation
+
+@version_info
+engine_version: 2.0.0
+toon_format_version: 1.0
+minimum_toon_parser_version: 1.0
+compatible_agent_versions: 2.x
+compatible_workflow_versions: 2.x

@@ -1,0 +1,155 @@
+@specops/system-config
+version: 2.0.0
+id: specops-system
+name: SpecOps v2 System Configuration
+
+@description
+System-wide configuration for SpecOps v2 - this file should be copied to project root as .specops/config.toon
+
+@installation
+location: {project-root}/.specops/
+status: active
+installed_date: {YYYY-MM-DD}
+
+@project_info
+project_name: {Your Project Name}
+project_type: {web_app | api | cli | library | microservice}
+repository: {git-url}
+
+@stack
+backend:
+  language: go
+  version: 1.25.4
+  framework: fiber
+  framework_version: 2.x
+  orm: gorm
+  database: postgresql
+  database_version: 18.1
+
+frontend:
+  framework: svelte
+  version: 5
+  meta_framework: sveltekit
+  meta_version: 2
+  css: tailwind
+  css_version: 4
+  node_version: 24.11.1
+
+infrastructure:
+  redis_version: 8.2
+  postgres_version: 17.2
+  node_version: 24.11.1
+  go_version: 1.25.4
+
+testing:
+  backend: testify
+  frontend: vitest
+
+@architecture
+style: clean_architecture
+layers:
+  - domain
+  - application
+  - infrastructure
+  - presentation
+
+deployment_model: monolith
+# Options: monolith | modular_monolith | microservices
+
+@enabled_modules
+- core          # Workflows y agentes fundamentales
+- creative      # Opcional: creatividad e ideación
+- strategy      # Opcional: design thinking
+
+@enabled_agents
+# Core module agents
+- go-expert
+- svelte-expert
+- postgres-expert
+- arch-enforcer
+
+@enabled_workflows
+# Core module workflows
+- product-brief
+- architecture
+- dev-story
+- quality-gate
+- code-review
+
+@enabled_tasks
+- run-tests
+- build
+- lint
+
+@quality_standards
+min_score: 85
+strict_mode: true
+auto_fix_enabled: true
+block_on_critical: true
+
+coverage_thresholds:
+  backend: 80
+  frontend: 70
+  overall: 75
+
+@paths
+specops_core: ./specops-v2
+knowledge_base: ./specops-v2/knowledge-base
+modules: ./specops-v2/modules
+templates: ./specops-v2/templates
+tasks: ./specops-v2/tasks
+
+# Module-specific paths (loaded dynamically based on @enabled_modules)
+core_module: ./specops-v2/modules/core
+creative_module: ./specops-v2/modules/creative
+strategy_module: ./specops-v2/modules/strategy
+
+project_docs: ./docs
+project_stories: ./stories
+project_migrations: ./migrations
+
+@user_preferences
+communication_language: español
+# Options: español | english
+
+date_format: YYYY-MM-DD
+timezone: UTC
+
+@ai_settings
+model: claude-sonnet-4
+temperature: 0.7
+max_context: 200000
+
+@expert_consultation
+mode: parallel
+# Options: parallel | sequential
+
+timeout_per_expert: 120
+# Seconds
+
+decision_logging: enabled
+auto_consultation: true
+# Automatically consult experts when relevant
+
+@workflow_defaults
+interactive_mode: true
+verbose_output: true
+save_artifacts: true
+
+@notifications
+enabled: false
+# Future: Slack, email, etc.
+
+@integration
+vcs: git
+ci_cd: github_actions
+# Options: github_actions | gitlab_ci | jenkins
+
+issue_tracker: github
+# Options: github | jira | linear
+
+@custom_rules
+# Project-specific custom rules
+
+@version_history
+2.0.0: Initial system configuration

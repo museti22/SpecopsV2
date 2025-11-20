@@ -1,0 +1,106 @@
+@specops/system
+version: 2.0.0
+id: specops-system-config
+name: SpecOps v2 System Configuration
+
+@description
+Configuración del sistema SpecOps v2 - define preferencias globales del usuario y comportamiento del sistema
+
+@user
+name: {USER_NAME}
+# Tu nombre (ejemplo: Wili, Juan, etc.)
+
+skill_level: {SKILL_LEVEL}
+# Nivel de habilidad: beginner | intermediate | advanced | expert
+
+communication_language: {COMMUNICATION_LANGUAGE}
+# Idioma para comunicación con IA: español | english | português | français
+
+document_output_language: {DOCUMENT_OUTPUT_LANGUAGE}
+# Idioma para generar documentos: español | english | português | français
+
+timezone: {TIMEZONE}
+# Timezone (ejemplo: Europe/Madrid, America/New_York, UTC)
+
+@preferences
+verbose_output: true
+# Mostrar output detallado durante workflows
+
+interactive_mode: true
+# Modo interactivo (preguntar confirmaciones)
+
+auto_fix: true
+# Intentar auto-fix de issues cuando sea posible
+
+emoji_in_output: true
+# Usar emojis en output (🎯, ✅, ❌, etc.)
+
+color_output: true
+# Output con colores (terminal)
+
+@ai_settings
+model: claude-sonnet-4
+# Modelo de IA preferido
+
+temperature: 0.7
+# Creatividad (0.0 = determinista, 1.0 = creativo)
+
+max_context: 200000
+# Máximo contexto tokens
+
+@expert_consultation
+mode: parallel
+# parallel | sequential - cómo consultar expertos
+
+auto_consultation: true
+# Consultar expertos automáticamente cuando sea relevante
+
+timeout_per_expert: 120
+# Timeout en segundos por experto
+
+decision_logging: true
+# Loguear decisiones de expertos
+
+@quality_defaults
+min_score: 85
+# Score mínimo de calidad (0-100)
+
+strict_mode: true
+# Modo estricto (validaciones más rigurosas)
+
+block_on_critical: true
+# Bloquear merge si hay issues críticos
+
+@output_defaults
+output_folder: docs
+# Carpeta para documentos generados
+
+sprint_artifacts: docs/sprint-artifacts
+# Carpeta para artifacts de sprints
+
+install_user_docs: true
+# Instalar documentación de usuario
+
+@paths
+specops_folder: .specops
+# Carpeta de configuración en proyectos
+
+@integration
+vcs: git
+# Sistema de control de versiones
+
+ci_cd: github_actions
+# CI/CD preferido: github_actions | gitlab_ci | jenkins | none
+
+issue_tracker: github
+# Issue tracker: github | jira | linear | none
+
+@notifications
+enabled: false
+# Habilitar notificaciones
+
+channels: []
+# Canales: [slack, email, discord]
+
+@version_history
+2.0.0: Initial system configuration with user preferences

@@ -1,0 +1,16 @@
+goos: windows
+goarch: amd64
+cpu: Intel(R) Core(TM) Ultra 9 285K
+BenchmarkTemplateRepository_List-24                       	  125230	     29539 ns/op	    1976 B/op	      20 allocs/op
+BenchmarkTemplateRepository_List_Memory-24                	   99466	     34383 ns/op	    2087 B/op	      20 allocs/op
+BenchmarkTemplateRepository_Get-24                        	  120072	     34190 ns/op	    2094 B/op	      21 allocs/op
+BenchmarkTemplateRepository_Get_Memory-24                 	  107686	     33139 ns/op	    2207 B/op	      21 allocs/op
+BenchmarkTemplateRepository_ExtractVariables-24           	   42607	     76225 ns/op	   10241 B/op	      80 allocs/op
+BenchmarkTemplateRepository_ExtractVariables_Memory-24    	   48679	     79249 ns/op	   10374 B/op	      80 allocs/op
+BenchmarkTemplateRepository_Generate-24                   	    2823	   1335738 ns/op	   26536 B/op	     174 allocs/op
+BenchmarkTemplateRepository_Generate_Memory-24            	    2517	   1357897 ns/op	   27538 B/op	     176 allocs/op
+BenchmarkTemplateRepository_VariableReplacement-24        	  249898	     13325 ns/op	   10541 B/op	      34 allocs/op
+BenchmarkTemplateRepository_ListMany-24                   	   46122	     78221 ns/op	   51960 B/op	     561 allocs/op
+BenchmarkTemplateRepository_ParseTemplate-24              	1000000000	         0.1079 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	command-line-arguments	40.741s

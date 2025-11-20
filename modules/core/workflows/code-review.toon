@@ -1,0 +1,768 @@
+@specops/workflow
+version: 2.0.0
+id: code-review
+name: Expert Code Review
+category: quality_assurance
+priority: HIGH
+
+@description
+Senior-level code review by expert agents - detailed feedback on code quality, architecture compliance, best practices, and improvement suggestions
+
+@trigger
+event: Code ready for review (PR created, feature complete, manual request)
+command: /code-review or "review my code"
+context_required: Code files to review (changed files or specific files/modules)
+
+@inputs
+code_to_review:
+  changed_files: List of modified files (for PR review)
+  specific_files: List of specific files/modules to review (for targeted review)
+  full_codebase: Boolean - review entire codebase (for comprehensive audit)
+  git_diff: Optional - git diff for context
+
+review_scope:
+  review_type: QUICK | STANDARD | COMPREHENSIVE
+  focus_areas: Optional - [security, performance, architecture, style, bugs]
+  baseline_commit: Optional - commit hash to compare against
+
+review_context:
+  story_id: Optional - related user story
+  pr_number: Optional - pull request number
+  reviewer_notes: Optional - specific areas of concern
+
+@outputs
+code_review_report:
+  overall_assessment: APPROVE | REQUEST_CHANGES | NEEDS_WORK
+  summary: High-level summary of review findings
+  strengths: What was done well
+  issues_found: List of issues by severity
+  improvement_suggestions: Concrete suggestions for improvement
+  learning_opportunities: Educational feedback
+
+expert_reviews:
+  go_expert_review: Go code review (if applicable)
+  svelte_expert_review: Svelte code review (if applicable)
+  postgres_expert_review: Database review (if applicable)
+  arch_enforcer_review: Architecture compliance review
+
+issue_breakdown:
+  critical_issues: Must fix before merge
+  major_issues: Should fix before merge
+  minor_issues: Nice to fix, can be deferred
+  nitpicks: Style/preference suggestions
+
+code_quality_metrics:
+  readability_score: 0-100
+  maintainability_score: 0-100
+  test_coverage_assessment: Good | Fair | Poor
+  documentation_quality: Good | Fair | Poor
+
+@expert_integration
+consultation_mode: parallel
+experts: [go-expert, svelte-expert, postgres-expert, arch-enforcer, guided-mode]
+review_style: senior_developer (detailed, educational, constructive)
+decision_logging: enabled
+auto_fix: disabled (review only, no automatic fixes)
+guided_mode_role: translate_technical_feedback_to_plain_english
+guided_mode_conditions:
+  - user_level == beginner (from config)
+  - user explicitly requests --guided flag
+adaptive_explanations: true (adjust detail based on user_level)
+
+@workflow_steps
+
+step_0_detect_user_level:
+  name: Detect User Level and Activate Guided Mode
+  action: |
+    1. CHECK for user_level in .specops/config.toon:
+       - Read @user_preferences section
+       - Get user_level (beginner | intermediate | advanced)
+       - Get guided_mode_enabled setting
+
+    2. IF user_level NOT found:
+         ASK: "How much detail do you want in this code review?
+               - 🌱 Detailed (I'm learning - explain everything)
+               - 🌿 Moderate (Just the important stuff)
+               - 🌳 Minimal (I'm experienced - be concise)"
+         SET user_level based on answer
+         SAVE to config for next time
+
+    3. IF user_level == beginner OR user explicitly requests --guided:
+         ACTIVATE guided-mode agent
+         SET review_style = educational_with_analogies
+         SET explanation_depth = detailed
+
+         DISPLAY: "🌱 Guided mode activated for code review!
+                   I'll explain each issue in plain English with examples. 🎓"
+
+       ELIF user_level == intermediate:
+         SET review_style = balanced
+         SET explanation_depth = moderate
+
+         DISPLAY: "🌿 Balanced review mode activated."
+
+       ELSE: # advanced
+         SET review_style = concise
+         SET explanation_depth = minimal
+
+         DISPLAY: "🌳 Concise review mode activated."
+
+    4. CONFIGURE guided-mode if active:
+       - translate_technical_terms = true
+       - provide_analogies = true
+       - show_before_after_examples = true
+       - suggest_learning_resources = true
+       - celebrate_good_code = true
+
+  output: user_level, guided_mode_active, review_config
+  critical: This determines the entire review experience
+
+step_1_analyze_changes:
+  name: Analyze Code Changes
+  action: |
+    1. Identify all files to review
+    2. Categorize by type:
+       - Go files (*.go)
+       - Svelte files (*.svelte, *.ts in routes/)
+       - SQL files (migrations/*.sql)
+       - Config files (*.toon, *.yaml, *.json)
+       - Test files (*_test.go, *.test.ts)
+    3. Understand context:
+       - What feature/fix is this code for?
+       - What files changed? (git diff if available)
+       - Are there related tests?
+    4. Determine which experts to consult
+
+  file_categorization:
+    go_files: Reviewed by go-expert
+    svelte_files: Reviewed by svelte-expert
+    sql_files: Reviewed by postgres-expert
+    architecture: Reviewed by arch-enforcer (all files)
+
+  output: review_plan
+
+step_2_go_expert_review:
+  name: Go Expert Code Review
+  condition: review_plan.has_go_files == true
+  action: |
+    go-expert reviews all .go files for:
+
+    1. Code Quality
+       - Idiomatic Go (gofmt, golint compliance)
+       - Error handling (all errors checked)
+       - Variable naming (camelCase, descriptive)
+       - Function complexity (cyclomatic complexity)
+
+    2. Architecture Compliance
+       - Clean Architecture layer separation
+       - Proper use of repository pattern
+       - Use case pattern implementation
+       - No business logic in handlers
+
+    3. Performance
+       - Goroutine usage (appropriate, no leaks)
+       - Context usage (propagated correctly)
+       - Database query efficiency
+       - Memory allocations
+
+    4. Testing
+       - Unit tests present for use cases
+       - Table-driven tests where appropriate
+       - Mocks for external dependencies
+       - Edge cases covered
+
+    5. Security
+       - No hardcoded secrets
+       - SQL injection prevention (parameterized queries)
+       - Proper input validation
+       - Secure password hashing
+
+    6. GORM Usage
+       - Preload for associations (prevent N+1)
+       - Transactions where needed
+       - Proper error handling
+       - Index usage
+
+  review_output_format:
+    file: "domain/user.go"
+    line: 42
+    severity: CRITICAL | MAJOR | MINOR | NITPICK
+    issue: "Error ignored on db.Create() call"
+    explanation: "Ignoring database errors can lead to data inconsistencies"
+    suggestion: "if err := db.Create(&user).Error; err != nil { return err }"
+    learning: "Always handle errors explicitly in Go"
+
+  output: go_expert_review
+
+step_3_svelte_expert_review:
+  name: Svelte Expert Code Review
+  condition: review_plan.has_svelte_files == true
+  action: |
+    svelte-expert reviews all .svelte and SvelteKit files for:
+
+    1. Svelte 5 Compliance
+       - Using $state() not bare let
+       - Using onevent not on:event
+       - Proper rune usage ($derived, $effect, $props)
+       - No deprecated patterns
+
+    2. SvelteKit Best Practices
+       - Proper +page.ts vs +page.server.ts usage
+       - Form actions in +page.server.ts
+       - throw redirect() and error() (not return)
+       - SSR vs CSR appropriateness
+
+    3. State Management
+       - $state() for local component state
+       - Stores for global state
+       - Context API for hierarchical state
+       - No prop drilling
+
+    4. Performance
+       - Avoiding unnecessary reactivity
+       - Lazy loading components
+       - Image optimization
+       - Bundle size awareness
+
+    5. Accessibility
+       - Semantic HTML
+       - ARIA labels where needed
+       - Keyboard navigation
+       - Alt text on images
+
+    6. Testing
+       - Component tests present
+       - User interaction testing
+       - Accessibility testing
+
+  output: svelte_expert_review
+
+step_4_postgres_expert_review:
+  name: PostgreSQL Expert Code Review
+  condition: review_plan.has_sql_files == true OR review_plan.has_gorm_models == true
+  action: |
+    postgres-expert reviews SQL migrations and GORM models for:
+
+    1. Schema Design
+       - Normalization appropriate
+       - Data types correct
+       - Constraints defined (NOT NULL, UNIQUE, FK)
+       - Primary keys (UUID recommended)
+
+    2. Indexing
+       - Foreign keys indexed
+       - Frequently queried columns indexed
+       - Composite indexes for common queries
+       - No over-indexing
+
+    3. Migrations
+       - Up and down migrations present
+       - Reversible changes
+       - Online DDL where possible
+       - Breaking changes flagged
+
+    4. Query Performance
+       - No N+1 queries
+       - Proper use of JOINs
+       - LIMIT on large result sets
+       - SELECT specific columns (not *)
+
+    5. Security
+       - Parameterized queries (no string concatenation)
+       - No SQL injection vulnerabilities
+       - Proper permission checks
+
+    6. GORM Models
+       - Proper tags (gorm, json)
+       - Preload usage
+       - Transaction usage
+       - Connection pooling configured
+
+  output: postgres_expert_review
+
+step_5_arch_enforcer_review:
+  name: Architecture Enforcer Code Review
+  action: |
+    arch-enforcer reviews all code for Clean Architecture compliance:
+
+    1. Layer Separation
+       - Domain has no infrastructure imports
+       - Application depends only on domain
+       - Infrastructure implements domain interfaces
+       - Presentation calls use cases, not repositories
+
+    2. Dependency Direction
+       - All dependencies point inward (outer → inner)
+       - No circular dependencies
+       - No upward dependencies
+
+    3. Interface Placement
+       - Repository interfaces in domain
+       - Service interfaces in domain
+       - Implementations in infrastructure
+
+    4. Anti-Patterns
+       - No anemic domain models
+       - No god objects
+       - No infrastructure leaking
+       - No presentation logic in domain
+
+    5. Package Structure
+       - Clear layer organization
+       - Proper naming
+       - Logical grouping
+
+  arch_validation_checklist:
+    - ✓ Domain pure (no framework imports)
+    - ✓ Use cases depend on domain only
+    - ✓ Repositories implement domain interfaces
+    - ✓ Handlers thin (delegate to use cases)
+    - ✓ No circular dependencies
+
+  output: arch_enforcer_review
+
+step_6_aggregate_reviews:
+  name: Aggregate Expert Reviews
+  action: |
+    1. Collect all expert reviews
+    2. Merge issues by file and line
+    3. Categorize by severity:
+       - CRITICAL: Must fix (blocks merge)
+       - MAJOR: Should fix (request changes)
+       - MINOR: Nice to fix (can defer)
+       - NITPICK: Style/preference (optional)
+    4. Identify patterns (repeated issues)
+    5. Calculate quality scores
+
+  scoring:
+    readability: Based on naming, comments, complexity
+    maintainability: Based on architecture, coupling, cohesion
+    test_coverage: Based on test presence and quality
+    documentation: Based on comments, README, docs
+
+  issue_prioritization:
+    - Security issues → CRITICAL
+    - Architecture violations → CRITICAL
+    - Data loss risks → CRITICAL
+    - Performance problems → MAJOR
+    - Code smells → MINOR
+    - Style issues → NITPICK
+
+  output: aggregated_review
+
+step_7_identify_strengths:
+  name: Identify Code Strengths
+  action: |
+    Look for and highlight positive aspects:
+    1. Good patterns used
+    2. Excellent error handling
+    3. Comprehensive tests
+    4. Clear naming
+    5. Good documentation
+    6. Performance optimizations
+    7. Security best practices
+
+  why_important: |
+    Positive feedback is important for learning and morale.
+    Recognizing good code helps reinforce best practices.
+
+  output: strengths_identified
+
+step_8_generate_improvement_suggestions:
+  name: Generate Improvement Suggestions
+  action: |
+    For each issue, provide:
+    1. Clear explanation of the problem
+    2. Why it's a problem (impact)
+    3. Concrete suggestion for fix
+    4. Code example (before/after)
+    5. Learning opportunity (educational context)
+
+  suggestion_template:
+    file: "application/usecases/create_user.go"
+    line: 28
+    severity: MAJOR
+    issue: "Transaction not used for related operations"
+    explanation: |
+      Creating a user and profile are related operations that should be atomic.
+      If profile creation fails, we'll have a user without a profile (inconsistent state).
+    suggestion: |
+      Wrap both operations in a transaction:
+      ```go
+      return uc.db.Transaction(func(tx *gorm.DB) error {
+          if err := tx.Create(&user).Error; err != nil { return err }
+          if err := tx.Create(&profile).Error; err != nil { return err }
+          return nil
+      })
+      ```
+    learning: |
+      Use transactions when multiple database operations must succeed or fail together.
+      This ensures data consistency (ACID properties).
+
+  output: improvement_suggestions
+
+step_9_calculate_overall_assessment:
+  name: Calculate Overall Assessment
+  action: |
+    Determine overall assessment:
+
+    APPROVE if:
+      - No CRITICAL issues
+      - No MAJOR issues (or very few, and acceptable)
+      - Code meets quality standards
+      - Tests present and adequate
+
+    REQUEST_CHANGES if:
+      - Some CRITICAL issues (must fix)
+      - Multiple MAJOR issues (should fix)
+      - Code quality below standards
+      - Missing tests for critical paths
+
+    NEEDS_WORK if:
+      - Many CRITICAL issues
+      - Significant architecture violations
+      - Poor code quality throughout
+      - No tests or inadequate coverage
+
+  quality_thresholds:
+    approve_threshold:
+      critical_issues: 0
+      major_issues: <= 2
+      readability_score: >= 80
+      architecture_score: >= 85
+
+    request_changes_threshold:
+      critical_issues: <= 3
+      major_issues: <= 10
+      readability_score: >= 60
+
+  output: overall_assessment
+
+step_10_generate_review_report:
+  name: Generate Code Review Report
+  action: |
+    Create comprehensive review report:
+
+    ## Code Review Report
+
+    **Overall Assessment:** {APPROVE | REQUEST_CHANGES | NEEDS_WORK}
+
+    ### Summary
+    {High-level summary of review}
+
+    ### Strengths 💪
+    - {strength_1}
+    - {strength_2}
+
+    ### Issues Found
+
+    #### 🔴 Critical Issues ({critical_count})
+    {critical_issues_list}
+
+    #### 🟡 Major Issues ({major_count})
+    {major_issues_list}
+
+    #### 🟢 Minor Issues ({minor_count})
+    {minor_issues_list}
+
+    #### 💅 Nitpicks ({nitpick_count})
+    {nitpick_list}
+
+    ### Expert Reviews
+
+    #### 🔵 Go Expert Review
+    {go_expert_summary}
+
+    #### 🟠 Svelte Expert Review
+    {svelte_expert_summary}
+
+    #### 🐘 PostgreSQL Expert Review
+    {postgres_expert_summary}
+
+    #### 🏛️ Architecture Enforcer Review
+    {arch_enforcer_summary}
+
+    ### Code Quality Metrics
+    - **Readability:** {readability_score}/100
+    - **Maintainability:** {maintainability_score}/100
+    - **Test Coverage:** {test_coverage_assessment}
+    - **Documentation:** {documentation_quality}
+
+    ### Improvement Suggestions
+    {improvement_suggestions}
+
+    ### Learning Opportunities 🎓
+    {learning_points}
+
+    ### Next Steps
+    {recommended_actions}
+
+  format: Markdown with emoji icons
+  output: code_review_report
+
+step_11_enrich_with_guided_mode:
+  name: Enrich Review with Educational Content (if guided mode active)
+  condition: guided_mode_active == true
+  action: |
+    guided-mode enhances the code review report for beginners:
+
+    For EACH issue found:
+
+    1. TRANSLATE technical jargon to plain English:
+       Technical: "Transaction not used for related operations"
+       Plain English: "When you create a user and their profile, these two actions
+                       should succeed or fail together. Right now, if the profile
+                       creation fails, you'll have a user without a profile
+                       (inconsistent data)."
+
+    2. EXPLAIN WHY it's a problem (using analogies when helpful):
+       "Think of a transaction like ordering food and drinks together at a restaurant.
+        Either you get both, or you get neither. If the kitchen is out of fries,
+        they should refund your entire order, not just give you the burger.
+
+        Same here: either create both user AND profile, or create neither."
+
+    3. PROVIDE step-by-step fix (with code examples):
+       "To fix this, wrap both operations in a transaction:
+
+        **Before (❌ wrong):**
+        ```go
+        if err := db.Create(&user).Error; err != nil { return err }
+        if err := db.Create(&profile).Error; err != nil { return err }
+        // ↑ If profile fails, user is already created (problem!)
+        ```
+
+        **After (✅ correct):**
+        ```go
+        return db.Transaction(func(tx *gorm.DB) error {
+            if err := tx.Create(&user).Error; err != nil { return err }
+            if err := tx.Create(&profile).Error; err != nil { return err }
+            return nil
+        })
+        // ↑ Both succeed or both fail (atomic!)
+        ```"
+
+    4. ADD learning context (make it educational):
+       "**What you just learned:**
+        - Transactions ensure atomicity (all-or-nothing)
+        - This is one of the ACID properties of databases
+        - Use transactions whenever multiple operations depend on each other
+
+        **Further reading:**
+        - GORM transactions: https://gorm.io/docs/transactions.html
+        - ACID explained: [link to beginner-friendly article]"
+
+    5. CELEBRATE what was done WELL:
+       Instead of just "Good error handling"
+       → "🎉 Excellent error handling!
+
+          You're checking errors after every database operation. This is a
+          professional practice that many beginners forget. It means:
+          - Your app won't crash unexpectedly
+          - You can show helpful error messages to users
+          - Debugging is WAY easier
+
+          Keep doing this in all your code! ⭐"
+
+    For the OVERALL SUMMARY:
+
+    Frame it positively (growth mindset):
+    - Start with what was done well
+    - Frame issues as "opportunities to improve"
+    - Encourage learning journey
+    - Celebrate progress
+
+    Example tone:
+    "Great job on your first feature! 🎉 You're already following many best
+     practices (clean architecture, error handling, good naming). I found a
+     few areas where you can level up your code. These are normal learning
+     steps - even experienced developers make these mistakes sometimes.
+
+     Let's make your code even better! 💪"
+
+  transformation_examples:
+    issue_types:
+      security: "🔒 Security Issue → Keeping Your Users Safe"
+      performance: "⚡ Performance Issue → Making Your App Faster"
+      architecture: "🏛️ Architecture Issue → Organizing Code Better"
+      style: "💅 Style Issue → Making Code More Readable"
+
+    technical_to_plain_english:
+      "N+1 query" → "Making too many database trips (slows down app)"
+      "Goroutine leak" → "Background tasks that never stop (uses more memory)"
+      "Cyclomatic complexity" → "Function is too complicated (hard to understand)"
+      "Tight coupling" → "Code is too dependent on other code (hard to change)"
+      "Anemic domain model" → "Your data classes don't have enough logic"
+
+  output: enriched_review_report
+  expert_support: guided-mode translates all technical feedback
+
+step_12_provide_review_summary:
+  name: Provide Review Summary to User
+  action: |
+    Present review summary conversationally:
+    1. Overall assessment (approve/request changes/needs work)
+    2. Top 3 issues to address
+    3. What was done well
+    4. Recommended next steps
+
+  conversational_tone: |
+    "I've completed the code review. Overall, this is {assessment}.
+
+    Strengths:
+    - {strength_1}
+    - {strength_2}
+
+    Main issues to address:
+    1. {top_issue_1}
+    2. {top_issue_2}
+    3. {top_issue_3}
+
+    {Next steps based on assessment}"
+
+  output: review_summary
+
+@review_types
+quick_review:
+  duration: 5-10 minutes
+  scope: Changed files only
+  focus: Critical issues, architecture violations, security
+  experts: Relevant experts only (based on file types)
+
+standard_review:
+  duration: 15-30 minutes
+  scope: Changed files + related tests
+  focus: All issues, comprehensive feedback
+  experts: All relevant experts
+
+comprehensive_review:
+  duration: 30-60 minutes
+  scope: Full codebase or large module
+  focus: Deep dive, patterns, refactoring opportunities
+  experts: All 4 experts
+
+@review_style
+tone: Constructive, educational, respectful
+approach: Explain WHY, not just WHAT
+format: Specific, actionable, with examples
+educational: Provide learning context for junior devs
+
+avoid:
+  - Vague feedback ("this is bad")
+  - Nitpicking without explanation
+  - Prescriptive without context
+  - Negative tone
+
+encourage:
+  - Concrete suggestions with code examples
+  - Explanation of impact/consequences
+  - Recognition of good code
+  - Educational context
+
+@success_criteria
+all_files_reviewed: Every file in scope reviewed by appropriate expert
+issues_identified: All critical and major issues found
+suggestions_provided: Concrete suggestions for each issue
+strengths_recognized: Positive aspects highlighted
+report_generated: Comprehensive review report created
+
+@severity_definitions
+critical:
+  examples: [Security vulnerabilities, data loss risks, architecture violations, unhandled errors]
+  action: Must fix before merge
+  blocking: true
+
+major:
+  examples: [Performance issues, code smells, missing tests, poor error handling]
+  action: Should fix before merge
+  blocking: false (but strongly recommended)
+
+minor:
+  examples: [Code style, naming, small optimizations, documentation gaps]
+  action: Nice to fix, can defer
+  blocking: false
+
+nitpick:
+  examples: [Formatting preferences, variable naming preferences]
+  action: Optional, subjective
+  blocking: false
+
+@error_handling
+no_files_to_review:
+  action: Ask user which files to review
+  message: "No files specified. Which files would you like me to review?"
+
+review_timeout:
+  action: Return partial results, note which experts timed out
+  continue: true
+
+expert_unavailable:
+  action: Skip that expert, note in report
+  continue: true
+
+@performance
+parallel_execution: true (all 4 experts review simultaneously)
+timeout_per_expert: 180 seconds (3 minutes)
+total_workflow_timeout: 600 seconds (10 minutes)
+
+@logging
+review_logs:
+  - Files reviewed
+  - Issues found per expert
+  - Severity distribution
+  - Review duration
+
+decision_logs:
+  - Overall assessment reasoning
+  - Issue prioritization
+
+@example_execution
+input:
+  changed_files: [domain/user.go, application/usecases/create_user.go, routes/register/+page.svelte]
+  review_type: STANDARD
+  pr_number: 42
+
+expert_reviews:
+  go_expert:
+    issues: [
+      {file: "application/usecases/create_user.go", line: 28, severity: "MAJOR", issue: "No transaction for related ops"},
+      {file: "domain/user.go", line: 15, severity: "MINOR", issue: "Comment could be more descriptive"}
+    ]
+    strengths: ["Excellent error handling", "Good use of repository pattern"]
+
+  svelte_expert:
+    issues: [
+      {file: "routes/register/+page.svelte", line: 10, severity: "MINOR", issue: "Using on:click instead of onclick"}
+    ]
+    strengths: ["Good accessibility with semantic HTML", "Proper form validation"]
+
+  arch_enforcer:
+    issues: []
+    strengths: ["Clean Architecture compliance", "No dependency violations"]
+
+  postgres_expert:
+    issues: []
+    strengths: ["N/A - no database changes in this PR"]
+
+aggregated_review:
+  critical_issues: 0
+  major_issues: 1
+  minor_issues: 2
+  nitpicks: 0
+  overall_assessment: REQUEST_CHANGES
+
+output:
+  assessment: REQUEST_CHANGES
+  top_issues: ["Add transaction for user + profile creation"]
+  strengths: ["Good architecture compliance", "Excellent error handling"]
+  next_steps: "Fix the transaction issue, then I'll approve"
+
+@integration
+called_by: [manual code review request, PR automation, quality checks]
+calls: [go-expert, svelte-expert, postgres-expert, arch-enforcer]
+output_consumed_by: [developers, PR reviewers, CI/CD pipeline]
+complementary_to: quality-gate.toon (review is qualitative, quality-gate is quantitative)
+
+@version_history
+2.0.0: Initial TOON version, senior-level review with educational feedback
+1.x: Legacy BMAD version (deprecated)

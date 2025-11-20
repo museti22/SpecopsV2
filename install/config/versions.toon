@@ -1,0 +1,191 @@
+@specops/versions
+version: 2.0.0
+id: framework-versions
+name: Framework and Infrastructure Versions
+description: Centralized version management for all frameworks and infrastructure components
+
+@last_updated
+date: 2025-11-18
+verified: true
+sources: official_documentation
+
+@backend_versions
+go:
+  version: 1.25.4
+  docker_tag: 1.25-alpine
+  source: https://go.dev/doc/devel/release
+  verified_date: 2025-11-18
+  notes: Latest stable release
+
+fiber:
+  version: 3.0.0-beta.3
+  source: https://github.com/gofiber/fiber
+  notes: Latest v3 beta, use v2 for stable production
+
+gorm:
+  version: 1.25.12
+  driver_postgres: 1.5.9
+  source: https://github.com/go-gorm/gorm
+  notes: Latest stable ORM
+
+@frontend_versions
+node:
+  version: 24.11.1
+  version_tag: lts
+  docker_tag: 24-alpine
+  source: https://nodejs.org
+  verified_date: 2025-11-18
+  notes: Latest LTS (Long Term Support)
+
+svelte:
+  version: 5.17.3
+  source: https://github.com/sveltejs/svelte
+  notes: Latest Svelte 5 with runes API
+
+sveltekit:
+  version: 2.17.3
+  source: https://github.com/sveltejs/kit
+  notes: Latest SvelteKit 2
+
+vite:
+  version: 6.0.7
+  source: https://github.com/vitejs/vite
+  notes: Latest Vite 6
+
+tailwindcss:
+  version: 4.0.0-beta.8
+  source: https://github.com/tailwindlabs/tailwindcss
+  notes: Latest v4 beta, use v3 for stable
+
+@database_versions
+postgresql:
+  version: 17.2
+  docker_tag: 17-alpine
+  source: https://www.postgresql.org/support/versioning/
+  verified_date: 2025-11-18
+  notes: Latest stable major version (v18 is preview/beta)
+
+@cache_versions
+redis:
+  version: 8.2
+  docker_tag: 8-alpine
+  source: https://redis.io/downloads/
+  verified_date: 2025-11-18
+  notes: Latest stable Redis 8
+
+@infrastructure_versions
+nginx:
+  version: 1.27.3
+  docker_tag: 1.27-alpine
+  source: https://nginx.org
+  notes: Latest stable for production
+
+alpine:
+  version: 3.20
+  docker_tag: 3.20
+  source: https://alpinelinux.org
+  notes: Latest stable Alpine Linux
+
+adminer:
+  version: latest
+  docker_tag: latest
+  source: https://hub.docker.com/_/adminer
+  notes: Database management UI (dev only)
+
+@docker_defaults
+These are the default versions used when generating Docker configuration:
+
+development_mode:
+  backend_base: golang:1.25-alpine
+  frontend_base: node:24-alpine
+  database: postgres:17-alpine
+  cache: redis:8-alpine
+  tools: adminer:latest
+
+production_mode:
+  backend_builder: golang:1.25-alpine
+  backend_runtime: alpine:3.20
+  frontend_builder: node:24-alpine
+  frontend_runtime: nginx:1.27-alpine
+  database: postgres:17-alpine
+  cache: redis:8-alpine
+
+@version_update_policy
+frequency: monthly
+check_sources:
+  - https://go.dev/doc/devel/release
+  - https://nodejs.org/en/download
+  - https://www.postgresql.org/support/versioning/
+  - https://redis.io/downloads/
+
+rules:
+  - Always use LTS for Node.js
+  - Always use stable releases (no alpha/rc)
+  - Use major.minor Docker tags for auto-patching
+  - Test new versions before updating defaults
+  - Document breaking changes
+
+@compatibility_matrix
+go_1.25:
+  compatible_with:
+    - fiber: 2.x, 3.x
+    - gorm: 1.25.x
+    - postgres_driver: 1.5.x
+
+node_24:
+  compatible_with:
+    - svelte: 5.x
+    - sveltekit: 2.x
+    - vite: 5.x, 6.x
+    - tailwindcss: 3.x, 4.x
+
+postgres_17:
+  compatible_with:
+    - gorm_driver: 1.5.x
+    - pgx: 5.x
+
+@template_placeholders
+These placeholders are used in templates and will be replaced:
+
+GO_VERSION: "1.25.4"
+NODE_VERSION: "24.11.1"
+POSTGRES_VERSION: "17.2"
+REDIS_VERSION: "8.2"
+NGINX_VERSION: "1.27.3"
+ALPINE_VERSION: "3.20"
+FIBER_VERSION: "v2.52.5"
+GORM_VERSION: "v1.25.12"
+SVELTE_VERSION: "5.17.3"
+SVELTEKIT_VERSION: "2.17.3"
+VITE_VERSION: "6.0.7"
+TAILWIND_VERSION: "3.4.18"
+
+@docker_tags
+These are the Docker image tags used in generated files:
+
+backend_dev: "golang:1.25-alpine"
+backend_prod_builder: "golang:1.25-alpine"
+backend_prod_runtime: "alpine:3.20"
+frontend_dev: "node:24-alpine"
+frontend_prod_builder: "node:24-alpine"
+frontend_prod_runtime: "nginx:1.27-alpine"
+database: "postgres:17-alpine"
+cache: "redis:8-alpine"
+admin_ui: "adminer:latest"
+
+@usage_notes
+1. This file is the single source of truth for all version information
+2. Update this file when checking for new versions
+3. Run docker-setup workflow after updating to regenerate configs
+4. Test thoroughly before committing version updates
+5. Document any breaking changes in version_history
+
+@version_history
+2.0.0: Initial centralized version management (2025-11-18)
+  - Go 1.25.4 (latest stable)
+  - Node.js 24.11.1 LTS (latest LTS)
+  - PostgreSQL 17.2 (latest stable - v18 is preview/beta)
+  - Redis 8.2 (latest stable)
+  - Svelte 5.17.3 (latest)
+  - SvelteKit 2.17.3 (latest)
+  - Vite 6.0.7 (latest)

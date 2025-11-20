@@ -1,0 +1,14 @@
+{
+  "include_discovery": false,
+  "has_ui": true,
+  "include_test_design": false,
+  "epics": [
+    {
+      "id": "epic-001",
+      "stories": [
+        { "id": "story-001" },
+        { "id": "story-002" }
+      ]
+    }
+  ]
+}
